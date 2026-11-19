@@ -28,6 +28,9 @@ export const MemberProfileSchema = z.object({
   phone: z.string(),
   state: MemberStateSchema,
   vehicleRegistrationPlate: z.string(),
+  emergencyContactName: z.string().nullable(),
+  emergencyContactPhone: z.string().nullable(),
+  emergencyContactRelationship: z.string().nullable(),
   rfid: z.string(),
   memberBucks: z.object({
     balance: z.number(),

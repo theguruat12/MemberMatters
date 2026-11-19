@@ -87,6 +87,67 @@
         :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
       />
 
+      <template v-if="showEmergencyContact">
+        <div class="text-subtitle1 q-mt-sm q-mb-sm">
+          {{ $t('form.emergencyContact') }}
+        </div>
+
+        <q-input
+          v-model="form.emergencyContactName"
+          outlined
+          :readonly="!canEditBasicDetails"
+          :maxlength="100"
+          :label="
+            requiredLabel(
+              $t('form.emergencyContactName'),
+              requireEmergencyContact
+            )
+          "
+          lazy-rules
+          :rules="
+            requireEmergencyContact
+              ? [
+                  (val) =>
+                    validateNotEmpty((val ?? '').trim()) ||
+                    $t('validation.cannotBeEmpty'),
+                ]
+              : []
+          "
+        />
+
+        <q-input
+          v-model="form.emergencyContactPhone"
+          outlined
+          :readonly="!canEditBasicDetails"
+          type="tel"
+          :maxlength="20"
+          :label="
+            requiredLabel(
+              $t('form.emergencyContactPhone'),
+              requireEmergencyContact
+            )
+          "
+          lazy-rules
+          :rules="[
+            (val) =>
+              !requireEmergencyContact ||
+              validateNotEmpty((val ?? '').trim()) ||
+              $t('validation.cannotBeEmpty'),
+            (val) =>
+              validatePhone(val, phoneRegion) ||
+              $t('validation.invalidEmergencyContactPhone'),
+          ]"
+        />
+
+        <q-input
+          v-model="form.emergencyContactRelationship"
+          outlined
+          :readonly="!canEditBasicDetails"
+          :maxlength="50"
+          :label="$t('form.emergencyContactRelationship')"
+        />
+      </template>
+
       <q-banner v-if="success" class="bg-positive text-white q-mt-md">
         {{ $t('form.saved') }}
       </q-banner>
@@ -115,6 +176,7 @@
 import { mapGetters, mapActions } from 'vuex';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import formMixin from '../mixins/formMixin';
+import { showEmergencyContact } from '../utils/emergencyContact';
 
 export default {
   name: 'ProfileForm',
@@ -128,6 +190,9 @@ export default {
         phone: '',
         screenName: '',
         vehicleRegistrationPlate: '',
+        emergencyContactName: '',
+        emergencyContactPhone: '',
+        emergencyContactRelationship: '',
       },
       initialFormSnapshot: '',
       saving: false,
@@ -152,6 +217,22 @@ export default {
     phoneRegion() {
       return this.features?.signup?.defaultPhoneRegion || 'AU';
     },
+    collectEmergencyContactInfo() {
+      return this.features?.signup?.collectEmergencyContactInfo === true;
+    },
+    // Also shown when the site has stopped collecting but the member still
+    // has one, so they can correct or remove it.
+    showEmergencyContact() {
+      return showEmergencyContact(
+        this.collectEmergencyContactInfo,
+        this.profile ?? {}
+      );
+    },
+    // Collected means required, but it's locked with the basic details and
+    // can't be demanded of a member who can't edit it.
+    requireEmergencyContact() {
+      return this.collectEmergencyContactInfo && this.canEditBasicDetails;
+    },
   },
   methods: {
     ...mapActions('profile', ['getProfile']),
@@ -163,6 +244,11 @@ export default {
       this.form.screenName = this.profile.screenName ?? '';
       this.form.vehicleRegistrationPlate =
         this.profile.vehicleRegistrationPlate ?? '';
+      this.form.emergencyContactName = this.profile.emergencyContactName ?? '';
+      this.form.emergencyContactPhone =
+        this.profile.emergencyContactPhone ?? '';
+      this.form.emergencyContactRelationship =
+        this.profile.emergencyContactRelationship ?? '';
       this.initialFormSnapshot = JSON.stringify(this.form);
     },
     onSubmit() {

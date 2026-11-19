@@ -226,6 +226,40 @@
             :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
           />
 
+          <!-- Shown when the site collects it, or when the member has one from
+               before it stopped, so it can still be corrected or removed.
+               Never required here: members who joined before it was collected
+               have none. -->
+          <template v-if="showEmergencyContact">
+            <q-input
+              v-model="profileForm.emergencyContactName"
+              outlined
+              :maxlength="100"
+              :label="$t('form.emergencyContactName')"
+            />
+
+            <q-input
+              v-model="profileForm.emergencyContactPhone"
+              outlined
+              type="tel"
+              :maxlength="20"
+              :label="$t('form.emergencyContactPhone')"
+              lazy-rules
+              :rules="[
+                (val) =>
+                  validatePhone(val, phoneRegion) ||
+                  $t('validation.invalidEmergencyContactPhone'),
+              ]"
+            />
+
+            <q-input
+              v-model="profileForm.emergencyContactRelationship"
+              outlined
+              :maxlength="50"
+              :label="$t('form.emergencyContactRelationship')"
+            />
+          </template>
+
           <q-banner v-if="success" class="bg-positive text-white q-mt-md">
             {{ $t('form.saved') }}
           </q-banner>
@@ -315,6 +349,25 @@
             </q-item-section>
           </q-item>
         </q-list>
+
+        <template v-if="showEmergencyContact">
+          <h5 class="q-mt-md q-mb-sm">
+            {{ $t('form.emergencyContact') }}
+          </h5>
+          <q-list bordered padding class="rounded-borders">
+            <q-item v-for="item in emergencyContactItems" :key="item">
+              <q-item-section>
+                <q-item-label>
+                  {{ selectedMember[item] || $t('error.noValue') }}
+                </q-item-label>
+
+                <q-item-label caption>
+                  {{ $t(`form.${item}`) }}
+                </q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </template>
 
         <h5 class="q-mt-md q-mb-sm">
           {{ $t('menuLink.memberbucks') }}
@@ -634,6 +687,10 @@ import formatMixin from '@mixins/formatMixin';
 import icons from '@icons';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
+import {
+  EMERGENCY_CONTACT_FIELDS,
+  showEmergencyContact,
+} from '../../../utils/emergencyContact';
 import { defineComponent } from 'vue';
 import {
   parsePhoneNumberFromString,
@@ -672,7 +729,11 @@ export default defineComponent({
         phone: '',
         screenName: '',
         vehicleRegistrationPlate: '',
+        emergencyContactName: '',
+        emergencyContactPhone: '',
+        emergencyContactRelationship: '',
       },
+      emergencyContactItems: EMERGENCY_CONTACT_FIELDS,
       initialFormSnapshot: '',
       saving: false,
       success: false,
@@ -708,6 +769,12 @@ export default defineComponent({
       this.profileForm.screenName = this.selectedMember.screenName ?? '';
       this.profileForm.vehicleRegistrationPlate =
         this.selectedMember.vehicleRegistrationPlate ?? '';
+      this.profileForm.emergencyContactName =
+        this.selectedMember.emergencyContactName ?? '';
+      this.profileForm.emergencyContactPhone =
+        this.selectedMember.emergencyContactPhone ?? '';
+      this.profileForm.emergencyContactRelationship =
+        this.selectedMember.emergencyContactRelationship ?? '';
       this.initialFormSnapshot = JSON.stringify(this.profileForm);
     },
     onSubmit() {
@@ -946,6 +1013,15 @@ export default defineComponent({
     // Match backend: parse national-format with PROFILE_DEFAULT_PHONE_REGION.
     phoneRegion(): string {
       return (this as any).features?.signup?.defaultPhoneRegion || 'AU';
+    },
+    collectEmergencyContactInfo(): boolean {
+      return this.features?.signup?.collectEmergencyContactInfo === true;
+    },
+    showEmergencyContact(): boolean {
+      return showEmergencyContact(
+        this.collectEmergencyContactInfo,
+        this.selectedMember
+      );
     },
     selectedMember(): MemberProfile {
       return this.member as MemberProfile;
