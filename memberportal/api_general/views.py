@@ -15,6 +15,10 @@ from django.utils.translation import gettext
 import datetime
 from profile.models import User, Profile
 from profile.phone import to_e164
+from profile.emergency_contact import (
+    EmergencyContactError,
+    clean_emergency_contact,
+)
 
 from rest_framework import status, permissions, generics, serializers
 from rest_framework.response import Response
@@ -78,6 +82,7 @@ class GetConfig(APIView):
                 "privacyPolicyText": config.SIGNUP_PRIVACY_POLICY_TEXT,
                 "termsAcceptanceCards": _parse_terms_acceptance_cards(),
                 "requireScreenName": config.REQUIRE_SCREEN_NAME,
+                "collectEmergencyContactInfo": config.COLLECT_EMERGENCY_CONTACT_INFO,
                 "defaultPhoneRegion": config.PROFILE_DEFAULT_PHONE_REGION,
                 "enableMembershipApplicationEmail": config.ENABLE_MEMBERSHIP_APPLICATION_USER_EMAIL,
             },
@@ -497,6 +502,9 @@ class ProfileDetail(generics.GenericAPIView):
             "signupStage": p.signup_stage,
             "adminDisabledAccess": p.admin_disabled_access,
             "vehicleRegistrationPlate": p.vehicle_registration_plate,
+            "emergencyContactName": p.emergency_contact_name,
+            "emergencyContactPhone": p.emergency_contact_phone,
+            "emergencyContactRelationship": p.emergency_contact_relationship,
             "lastInduction": p.last_induction,
             "lastSeen": p.last_seen,
             "firstJoined": p.created,
@@ -580,11 +588,32 @@ class ProfileDetail(generics.GenericAPIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
+        # Taken when the site collects it, and required then. A member who has
+        # one from before the site stopped can still correct or clear it.
+        # Personal contact data like the phone above, so it's locked with the
+        # basic details.
+        emergency_contact = {}
+        if can_edit_basic and (
+            config.COLLECT_EMERGENCY_CONTACT_INFO or p.has_emergency_contact
+        ):
+            try:
+                emergency_contact = clean_emergency_contact(
+                    body, required=config.COLLECT_EMERGENCY_CONTACT_INFO
+                )
+            except EmergencyContactError as e:
+                return Response(
+                    {"message": e.message}, status=status.HTTP_400_BAD_REQUEST
+                )
+
         try:
             with transaction.atomic():
                 p.screen_name = screen_name
                 p.vehicle_registration_plate = body.get("vehicleRegistrationPlate")
                 profile_fields = ["screen_name", "vehicle_registration_plate"]
+
+                for column, value in emergency_contact.items():
+                    setattr(p, column, value)
+                profile_fields += list(emergency_contact)
 
                 if can_edit_basic:
                     p.first_name = body.get("firstName")
@@ -890,6 +919,17 @@ class RegisterSerializer(serializers.Serializer):
         default="",
         error_messages={"max_length": "error.vehiclePlateTooLong"},
     )
+    # Lengths, blanks and the phone format are checked in validate() by
+    # clean_emergency_contact(), shared with the profile edit endpoints.
+    emergencyContactName = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default=None
+    )
+    emergencyContactPhone = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default=None
+    )
+    emergencyContactRelationship = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default=None
+    )
 
     def validate_email(self, value):
         return value.lower()
@@ -924,6 +964,16 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"screenName": "error.screenNameRequired"}
             )
+
+        # Dropped unless the site collects it, like the vehicle plate.
+        attrs["emergencyContact"] = {}
+        if config.COLLECT_EMERGENCY_CONTACT_INFO:
+            try:
+                attrs["emergencyContact"] = clean_emergency_contact(
+                    attrs, required=True
+                )
+            except EmergencyContactError as e:
+                raise serializers.ValidationError({e.field: e.message})
 
         # Run Django's AUTH_PASSWORD_VALIDATORS — min-length is already
         # covered by the field's min_length=8, but this also picks up
@@ -1136,6 +1186,7 @@ class Register(APIView):
                     screen_name=data["screenName"],
                     phone=data["mobile"],
                     vehicle_registration_plate=data["vehicleRegistrationPlate"],
+                    **data["emergencyContact"],
                 )
 
                 verification_token = EmailVerificationToken.objects.create(

@@ -53,6 +53,10 @@ from profile.models import (
     welcome_email_cards,
 )
 from profile.phone import to_e164
+from profile.emergency_contact import (
+    EmergencyContactError,
+    clean_emergency_contact,
+)
 from services.sanitize import clean_html
 from services import sms
 from services.emails import send_email_to_admin
@@ -91,7 +95,13 @@ class GetMembers(APIView):
         members = members_queryset.all()
 
         for member in members:
-            filtered.append(member.profile.get_basic_profile())
+            # The emergency contact is a third party's details: staff need it,
+            # integrations reading the list with an API key don't.
+            filtered.append(
+                member.profile.get_basic_profile(
+                    include_emergency_contact=request.user.is_staff
+                )
+            )
 
         return Response(filtered)
 
@@ -969,6 +979,15 @@ class MemberProfile(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        # Taken whether or not the site collects it, and never required:
+        # members who joined before COLLECT_EMERGENCY_CONTACT_INFO was on have
+        # none, and that mustn't stop an admin saving other changes to their
+        # record.
+        try:
+            emergency_contact = clean_emergency_contact(body)
+        except EmergencyContactError as e:
+            return Response({"message": e.message}, status=status.HTTP_400_BAD_REQUEST)
+
         member.email = email
         member.profile.first_name = body.get("firstName")
         member.profile.last_name = body.get("lastName")
@@ -977,6 +996,8 @@ class MemberProfile(APIView):
         member.profile.screen_name = screen_name
         member.profile.vehicle_registration_plate = body.get("vehicleRegistrationPlate")
         member.profile.exclude_from_email_export = body.get("excludeFromEmailExport")
+        for column, value in emergency_contact.items():
+            setattr(member.profile, column, value)
 
         try:
             with transaction.atomic():

@@ -500,6 +500,14 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     state = models.CharField(max_length=11, default="noob", choices=STATES)
     vehicle_registration_plate = models.CharField(max_length=30, blank=True, null=True)
 
+    # Written through profile/emergency_contact.py: blank is NULL and the
+    # phone is E.164, like `phone` above.
+    emergency_contact_name = models.CharField(max_length=100, blank=True, null=True)
+    emergency_contact_phone = models.CharField(max_length=20, blank=True, null=True)
+    emergency_contact_relationship = models.CharField(
+        max_length=50, blank=True, null=True
+    )
+
     membership_plan = models.ForeignKey(
         PaymentPlan,
         on_delete=models.PROTECT,
@@ -1095,12 +1103,25 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             return "awaiting_payment"
         return "needs_requirements"
 
-    def get_basic_profile(self):
+    @property
+    def has_emergency_contact(self):
+        return any(
+            (
+                self.emergency_contact_name,
+                self.emergency_contact_phone,
+                self.emergency_contact_relationship,
+            )
+        )
+
+    def get_basic_profile(self, include_emergency_contact=False):
         """
         Returns a user's profile with a basic amount of info.
+
+        The emergency contact is a third party's details, so it's only
+        included when asked for.
         :return: {}
         """
-        return {
+        profile = {
             "id": self.user.id,
             "admin": self.user.is_staff,
             "email": self.user.email,
@@ -1133,6 +1154,13 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             "stateLocked": self.state_locked,
             "adminDisabledAccess": self.admin_disabled_access,
         }
+        if include_emergency_contact:
+            profile.update(
+                emergencyContactName=self.emergency_contact_name,
+                emergencyContactPhone=self.emergency_contact_phone,
+                emergencyContactRelationship=self.emergency_contact_relationship,
+            )
+        return profile
 
     def get_access_permissions(self, ignore_user_state=False):
         """
