@@ -107,8 +107,11 @@ jobs:
         # drops it regardless.
         run: pytest ${{ matrix.database == 'postgres' && '--migrations' || '' }} --cov=. --cov-report=xml --cov-report=term-missing
 
+      # upload-artifact@v4 refuses to run anywhere but github.com (it reports
+      # GHESNotSupportedError, failing the job on e.g. Gitea), so upload only
+      # there. Elsewhere the coverage report is still in the log above.
       - name: Upload coverage
-        if: always()
+        if: always() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ matrix.database }}
