@@ -19,3 +19,13 @@ still want, such as the tests and linters, has to be copied in.
 - Upstream's Docker Hub workflows (`build_docker.*`, `upload_docker.pr.yml`)
   and its GitHub-only `comment_wrong_branch.yml` are deliberately not copied.
   `REPLACED` in the script lists them.
+- `registry.*.yml` replace the Docker Hub workflows.
+  - `registry.dev.yml`: on a push to `sweden-dev-overlay`, pushes
+    `gitea.makeroanoke.org/critical-services/membermatters:sweden-dev-overlay`
+    and `:<sha>`.
+  - `registry.release.yml`: on a `vX.Y.Z` tag, pushes `:latest` and `:vX.Y.Z`.
+  - `registry.pr.yml`: on a PR, builds the image and pushes nothing.
+
+  They need the repository secrets `REGISTRY_USERNAME` and `REGISTRY_TOKEN`,
+  a token with `write:package`. Actions are pinned to full commit SHAs, with
+  the tag they resolved from as a trailing comment.

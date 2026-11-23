@@ -14,7 +14,8 @@
 # Run from the repository root.
 
 # Upstream workflows that are deliberately NOT mirrored:
-# - build_docker.*, upload_docker.pr: push to Docker Hub, which we don't use.
+# - build_docker.*, upload_docker.pr: push to Docker Hub. registry.*.yml
+#   build and push to our own registry instead.
 # - comment_wrong_branch: GitHub-only PR comment bot for upstream's
 #   main/dev branch policy.
 REPLACED="
