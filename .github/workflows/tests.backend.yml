@@ -49,9 +49,13 @@ jobs:
           cache-dependency-path: memberportal/requirements-dev.txt
 
       # mysqlclient is in the runtime requirements and builds from source.
-      # gettext compiles and checks the email translations.
+      # gettext compiles and checks the email translations. Update the package
+      # lists first: some runner images (e.g. Gitea's runner-images) ship
+      # without them, and the install then finds no gettext.
       - name: Install system dependencies
-        run: sudo apt-get install -y default-libmysqlclient-dev pkg-config gettext
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-libmysqlclient-dev pkg-config gettext
 
       - name: Install Python dependencies
         run: pip install -r memberportal/requirements-dev.txt
