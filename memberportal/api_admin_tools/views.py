@@ -707,14 +707,77 @@ class Doors(APIView):
         return Response()
 
 
+class InterlockCreateSerializer(serializers.ModelSerializer):
+    ipAddress = serializers.IPAddressField(
+        source="ip_address", required=False, allow_null=True, allow_blank=True
+    )
+    # Optional. A device commissions itself by serial number when it first
+    # connects, so giving it here binds the device to this interlock (and the
+    # access already granted on it) rather than to a new one.
+    serialNumber = serializers.CharField(
+        source="serial_number",
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        max_length=50,
+    )
+
+    class Meta:
+        model = models.Interlock
+        fields = ("name", "description", "ipAddress", "serialNumber")
+        extra_kwargs = {"description": {"required": False, "allow_blank": True}}
+
+    def validate_ipAddress(self, value):
+        # The column is nullable, and on Postgres an empty string isn't an inet.
+        return value or None
+
+    def validate_serialNumber(self, value):
+        value = value or None
+        # Unique across every kind of device, not just interlocks: the column
+        # is on the shared AccessControlledDevice table.
+        if (
+            value
+            and models.AccessControlledDevice.objects.filter(
+                serial_number=value
+            ).exists()
+        ):
+            raise serializers.ValidationError(
+                "Another device already has this serial number."
+            )
+        return value
+
+
 class Interlocks(APIView):
     """
     get: returns a list of interlocks.
+    post: create an interlock.
     put: update a specific interlock.
     delete: delete a specific interlock.
     """
 
     permission_classes = (permissions.IsAdminUser,)
+
+    def post(self, request):
+        serializer = InterlockCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            with transaction.atomic():
+                interlock = serializer.save()
+        except IntegrityError:
+            # Validation passed, but another admin, or a device commissioning
+            # itself, took the name or serial number before the insert.
+            return Response(
+                {
+                    "non_field_errors": [
+                        "Another device was just added with this name or serial "
+                        "number."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"id": interlock.id}, status=status.HTTP_201_CREATED)
 
     def get(self, request):
         interlocks = models.Interlock.objects.all()
@@ -788,7 +851,10 @@ class Interlocks(APIView):
         interlock.hidden = data.get("hiddenToMembers")
         interlock.save()
 
-        if locked_out_changed:
+        # Device messages go to the serial number. An interlock added from the
+        # web UI has none until a device is bound to it, so there's no one to
+        # tell (sync() makes the same check).
+        if locked_out_changed and interlock.serial_number:
             channel_layer = get_channel_layer()
             async_to_sync(channel_layer.group_send)(
                 interlock.serial_number, {"type": "update_device_locked_out"}
@@ -815,10 +881,11 @@ class Interlocks(APIView):
             interlock.sync()
 
             # update the door object on the websocket consumer
-            channel_layer = get_channel_layer()
-            async_to_sync(channel_layer.group_send)(
-                interlock.serial_number, {"type": "update_device_object"}
-            )
+            if interlock.serial_number:
+                channel_layer = get_channel_layer()
+                async_to_sync(channel_layer.group_send)(
+                    interlock.serial_number, {"type": "update_device_object"}
+                )
 
         return Response()
 
