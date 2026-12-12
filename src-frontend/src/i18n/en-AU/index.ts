@@ -235,6 +235,9 @@ export default {
     cannotBeEmpty: 'This field cannot be empty.',
     futureDate: 'Date must be today or in the future.',
     tooMany: 'Sorry, the maximum is {number}.',
+    rfidAlreadyInUse: 'This RFID tag is already assigned to {name}.',
+    rfidAlreadyInUseNoName:
+      'This RFID tag is already assigned to another member.',
   },
   tableHeading: {
     id: 'ID',
