@@ -19,6 +19,7 @@ from profile.emergency_contact import (
     EmergencyContactError,
     clean_emergency_contact,
 )
+from profile.rfid import rfid_format_rules
 
 from rest_framework import status, permissions, generics, serializers
 from rest_framework.response import Response
@@ -53,6 +54,7 @@ class GetConfig(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def get(self, request):
+        rfid_numeric_only, rfid_max_length = rfid_format_rules()
         features = {
             "memberbucks_topup_options": json.loads(
                 config.STRIPE_MEMBERBUCKS_TOPUP_OPTIONS
@@ -85,6 +87,10 @@ class GetConfig(APIView):
                 "collectEmergencyContactInfo": config.COLLECT_EMERGENCY_CONTACT_INFO,
                 "defaultPhoneRegion": config.PROFILE_DEFAULT_PHONE_REGION,
                 "enableMembershipApplicationEmail": config.ENABLE_MEMBERSHIP_APPLICATION_USER_EMAIL,
+            },
+            "rfid": {
+                "numericOnly": rfid_numeric_only,
+                "maxLength": rfid_max_length,
             },
             "profile": {
                 "canEditBasicDetails": config.MEMBER_CAN_EDIT_BASIC_DETAILS,

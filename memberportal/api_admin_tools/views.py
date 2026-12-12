@@ -57,6 +57,7 @@ from profile.emergency_contact import (
     EmergencyContactError,
     clean_emergency_contact,
 )
+from profile.rfid import rfid_format_error, rfid_format_rules
 from services.sanitize import clean_html
 from services import sms
 from services.emails import send_email_to_admin
@@ -1039,6 +1040,26 @@ class MemberProfile(APIView):
             return Response(
                 {"message": "error.screenNameAlreadyExists"},
                 status=status.HTTP_409_CONFLICT,
+            )
+
+        # Only a changed tag is checked, so a member holding a tag from
+        # before the RFID format rules were turned on can still be edited.
+        rfid_rules = rfid_format_rules()
+        rfid_error = (
+            rfid_format_error(rfid, rfid_rules) if rfid_changed and rfid else None
+        )
+        if rfid_error == "not_numeric":
+            return Response(
+                {"message": "validation.rfidMustBeNumeric"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if rfid_error == "too_long":
+            return Response(
+                {
+                    "message": "validation.rfidTooLong",
+                    "maxLength": rfid_rules[1],
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if rfid_changed and rfid:
