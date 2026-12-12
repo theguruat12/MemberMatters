@@ -531,6 +531,12 @@ export default {
       'Den här medlemmen är låst. Lås upp kontot innan du aktiverar dem.',
     activateLockedNotAllowed:
       'Kan inte aktivera en låst medlem — lås upp kontot först.',
+    reasonLabel: 'Anledning',
+    reasonOptionalLabel: 'Anledning (valfritt)',
+    reasonHint: 'Sparas i medlemmens logg.',
+    reasonRequired: 'Ange en anledning till åtgärden.',
+    noActiveBillingWarning:
+      'Medlemmen har ingen aktiv betalning, så de får åtkomst utan att betala för ett medlemskap.',
     stateLockedTooltip:
       'Konto låst — automatiserade flöden (webhooks, självbetjäningsregistrering) kommer inte att ändra medlemmens status.',
     sendWelcomeEmail: 'Skicka välkomst-mail',

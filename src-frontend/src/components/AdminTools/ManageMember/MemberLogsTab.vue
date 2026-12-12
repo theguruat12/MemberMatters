@@ -89,6 +89,16 @@
                       </div>
                     </template>
 
+                    <template v-else-if="col.name === 'description'">
+                      <div>{{ col.value }}</div>
+                      <div
+                        v-if="logRowDetail(props.row)"
+                        class="text-grey-7 log-detail"
+                      >
+                        {{ logRowDetail(props.row) }}
+                      </div>
+                    </template>
+
                     <template v-else>
                       {{ col.value }}
                     </template>
@@ -109,6 +119,16 @@
                 <q-tooltip :delay="500">
                   {{ this.formatDate(col.value) }}
                 </q-tooltip>
+              </div>
+            </template>
+
+            <template v-else-if="col.name === 'description'">
+              <div>{{ col.value }}</div>
+              <div
+                v-if="logRowDetail(props.row)"
+                class="text-caption text-grey-7 log-detail"
+              >
+                {{ logRowDetail(props.row) }}
               </div>
             </template>
 
@@ -451,6 +471,7 @@ import formatMixin from '@mixins/formatMixin';
 import icons from '@icons';
 import { mapGetters } from 'vuex';
 import { defineComponent } from 'vue';
+import { logRowDetail } from '../../../utils/adminActions';
 
 export default defineComponent({
   name: 'MemberLogsTab',
@@ -495,6 +516,8 @@ export default defineComponent({
     if (this.memberId) this.getMemberLogs();
   },
   methods: {
+    // The reason an admin gave, or other detail stored with the event.
+    logRowDetail,
     getMemberLogs() {
       this.$axios
         .get(`/api/admin/members/${this.memberId}/logs/`)
@@ -515,3 +538,11 @@ export default defineComponent({
   },
 });
 </script>
+
+<style lang="scss" scoped>
+// Table cells don't wrap; let a long reason wrap under its description.
+.log-detail {
+  white-space: pre-wrap;
+  max-width: 40em;
+}
+</style>
