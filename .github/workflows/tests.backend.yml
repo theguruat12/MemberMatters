@@ -49,9 +49,13 @@ jobs:
           cache-dependency-path: memberportal/requirements-dev.txt
 
       # mysqlclient is in the runtime requirements and builds from source.
-      # gettext compiles and checks the email translations.
+      # gettext compiles and checks the email translations. Update the package
+      # lists first: some runner images (e.g. Gitea's runner-images) ship
+      # without them, and the install then finds no gettext.
       - name: Install system dependencies
-        run: sudo apt-get install -y default-libmysqlclient-dev pkg-config gettext
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-libmysqlclient-dev pkg-config gettext
 
       - name: Install Python dependencies
         run: pip install -r memberportal/requirements-dev.txt
@@ -70,13 +74,25 @@ jobs:
             --ignore='membermatters/static/*'
           msgcmp locale/sv/LC_MESSAGES/django.po locale/django.pot
 
+      # On GitHub the job runs on the VM, which reaches the service through its
+      # published port on 127.0.0.1. Runners that put the job in a container
+      # on the service's network (Gitea's act_runner, nektos/act) must use the
+      # service name: there, 127.0.0.1 is the job container itself.
+      - name: Locate the Postgres service
+        if: matrix.database == 'postgres'
+        run: |
+          if getent hosts postgres > /dev/null; then
+            echo "POSTGRES_HOST=postgres" >> "$GITHUB_ENV"
+          else
+            echo "POSTGRES_HOST=127.0.0.1" >> "$GITHUB_ENV"
+          fi
+
       - name: Run tests
         working-directory: memberportal
         env:
           # membermatters.settings_test reads this to pick the backend; unset
           # (the sqlite leg) means an in-memory database.
           MM_TEST_DB: ${{ matrix.database == 'postgres' && 'postgres' || '' }}
-          POSTGRES_HOST: 127.0.0.1
           POSTGRES_DB: membermatters
           POSTGRES_USER: membermatters
           POSTGRES_PASSWORD: membermatters
@@ -91,8 +107,11 @@ jobs:
         # drops it regardless.
         run: pytest ${{ matrix.database == 'postgres' && '--migrations' || '' }} --cov=. --cov-report=xml --cov-report=term-missing
 
+      # upload-artifact@v4 refuses to run anywhere but github.com (it reports
+      # GHESNotSupportedError, failing the job on e.g. Gitea), so upload only
+      # there. Elsewhere the coverage report is still in the log above.
       - name: Upload coverage
-        if: always()
+        if: always() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ matrix.database }}
