@@ -146,7 +146,7 @@ import { copyToClipboard } from 'quasar';
 import icons from '@icons';
 import formatMixin from '@mixins/formatMixin';
 import { exportFile } from 'quasar';
-import { stringify } from 'csv-stringify';
+import { tableToCsv } from '../../utils/tableCsv';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
 import { memberMatchesQuery } from '../../utils/fuzzySearch';
@@ -318,24 +318,18 @@ export default defineComponent({
         });
     },
     exportCsv() {
-      console.log(this.displayMemberList);
-      stringify(
-        this.displayMemberList,
-        {
-          columns: ['name.full', 'email', 'state'],
-        },
-        (err, output) => {
-          const status = exportFile('member-export.csv', output, 'text/csv');
+      // Same columns as the table, so the export follows any column added
+      // to it (and the vehicle plate column when that feature is on).
+      const output = tableToCsv(this.displayMemberList, this.columns);
+      const status = exportFile('member-export.csv', output, 'text/csv');
 
-          if (status !== true) {
-            this.$q.notify({
-              message: this.$t('error.downloadFailed'),
-              color: 'negative',
-              icon: 'warning',
-            });
-          }
-        }
-      );
+      if (status !== true) {
+        this.$q.notify({
+          message: this.$t('error.downloadFailed'),
+          color: 'negative',
+          icon: 'warning',
+        });
+      }
     },
     copyEmailsToClipboard() {
       copyToClipboard(this.memberEmails)
