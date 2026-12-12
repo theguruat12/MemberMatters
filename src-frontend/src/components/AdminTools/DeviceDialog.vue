@@ -824,7 +824,16 @@ export default {
         return;
       }
       this.$axios
-        .get('/api/access/members/search/', { params: { q: val } })
+        .get('/api/access/members/search/', {
+          params: {
+            q: val,
+            exclude_interlock: this.device.id,
+            // Members with plain access can still be made trainers.
+            ...(this.roleAssignRole === 'trainer' && {
+              exclude_role: 'trainer',
+            }),
+          },
+        })
         .then((response) => {
           update(() => {
             this.roleMemberOptions = response.data;
