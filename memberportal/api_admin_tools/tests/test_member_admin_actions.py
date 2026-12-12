@@ -546,3 +546,114 @@ class TestMemberLogsShowTheReason:
         response = admin_client.get(url(profile, "logs"))
 
         assert response.data["userEventLogs"][0]["data"] == ""
+
+
+# --- REQUIRE_ADMIN_ACTION_REASON --------------------------------------------
+#
+# Off by default, so an action without a reason behaves exactly as upstream
+# (every test above runs with it off). On, each action is refused before it
+# touches anything unless the admin says why.
+
+# (make the member, endpoint, body without a reason, "nothing changed" check)
+ACTIONS = {
+    "make_member": (
+        lambda: ProfileFactory(inactive=True),
+        "make-member",
+        {},
+        lambda profile: profile.state == "inactive",
+    ),
+    "pause_access": (
+        lambda: ProfileFactory(active=True),
+        "admin-disabled-access",
+        {"disabled": True},
+        lambda profile: profile.admin_disabled_access is False,
+    ),
+    "lock_state": (
+        lambda: ProfileFactory(inactive=True),
+        "state-lock",
+        {"locked": True},
+        lambda profile: profile.state_locked is False,
+    ),
+    "cancel_membership": (
+        subscribed,
+        "cancel-membership",
+        {"timing": "immediately"},
+        lambda profile: profile.stripe_subscription_id == SUBSCRIPTION_ID,
+    ),
+}
+
+each_action = pytest.mark.parametrize(
+    "make, action, body, unchanged", ACTIONS.values(), ids=ACTIONS.keys()
+)
+
+
+@pytest.mark.override_config(REQUIRE_ADMIN_ACTION_REASON=True)
+class TestReasonRequired:
+    @each_action
+    @pytest.mark.parametrize("reason", [None, "", "   	", 42])
+    def test_an_action_without_a_reason_is_refused(
+        self, admin_client, stripe_cancel, make, action, body, unchanged, reason
+    ):
+        profile = make()
+        if reason is not None:
+            body = {**body, "reason": reason}
+
+        response = admin_client.post(url(profile, action), body, format="json")
+
+        assert response.status_code == 400
+        assert response.data == {
+            "success": False,
+            "message": "adminTools.reasonRequired",
+        }
+        profile.refresh_from_db()
+        assert unchanged(profile)
+        assert stripe_cancel == []
+        assert not UserEventLog.objects.filter(logtype="admin").exists()
+
+    @each_action
+    def test_an_action_with_a_reason_goes_ahead(
+        self, admin_client, stripe_cancel, make, action, body, unchanged
+    ):
+        profile = make()
+
+        response = admin_client.post(
+            url(profile, action), {**body, "reason": REASON}, format="json"
+        )
+
+        assert response.status_code == 200
+        profile.refresh_from_db()
+        assert not unchanged(profile)
+        assert with_reason(profile)
+
+    @pytest.mark.parametrize("action", ["make-member", "cancel-membership"])
+    def test_a_body_that_is_not_an_object_is_refused(self, admin_client, action):
+        profile = ProfileFactory(active=True)
+
+        response = admin_client.post(url(profile, action), [], format="json")
+
+        assert response.status_code == 400
+        assert response.data["message"] == "adminTools.reasonRequired"
+
+    def test_a_malformed_body_is_still_rejected_first(self, admin_client):
+        # The existing validation keeps its bare 400 ahead of the reason check.
+        profile = ProfileFactory(active=True)
+
+        response = admin_client.post(
+            url(profile, "admin-disabled-access"), {"disabled": "yes"}, format="json"
+        )
+
+        assert response.status_code == 400
+        assert response.data is None
+
+
+class TestConfigAdvertisesTheFlag:
+    def test_off_by_default(self, api_client):
+        response = api_client.get("/api/config/")
+
+        assert response.data["features"]["requireAdminActionReason"] is False
+
+    @pytest.mark.override_config(REQUIRE_ADMIN_ACTION_REASON=True)
+    def test_on(self, api_client):
+        response = api_client.get("/api/config/")
+
+        assert response.data["features"]["requireAdminActionReason"] is True

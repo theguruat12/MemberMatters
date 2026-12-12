@@ -137,15 +137,27 @@ class SignupProgress(APIView):
 def _admin_action_reason(request):
     """The reason an admin gave for a member action, trimmed ("" if none).
 
+    Returns None when REQUIRE_ADMIN_ACTION_REASON is on and no reason was
+    given; the caller then refuses the action with _reason_required() before
+    changing anything.
+
     Kept in the audit entries' `data` rather than their description, so a
     long reason can't overflow the 500-character description column.
     """
     # A JSON body needn't be an object; anything else carries no reason.
     data = request.data if isinstance(request.data, dict) else {}
     reason = data.get("reason")
-    if not isinstance(reason, str):
-        return ""
-    return reason.strip()
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason and config.REQUIRE_ADMIN_ACTION_REASON:
+        return None
+    return reason
+
+
+def _reason_required():
+    return Response(
+        {"success": False, "message": "adminTools.reasonRequired"},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 def _log_admin_cancel(request, profile, how, reason):
@@ -168,7 +180,8 @@ class MakeMember(APIView):
     Deactivation is not handled here — it flows through
     MemberCancelMembership.
 
-    Body: {"reason": "..."} (optional), kept with the audit entries.
+    Body: {"reason": "..."}, kept with the audit entries. Optional
+    unless REQUIRE_ADMIN_ACTION_REASON is on (400 adminTools.reasonRequired).
     """
 
     permission_classes = (permissions.IsAdminUser,)
@@ -176,6 +189,8 @@ class MakeMember(APIView):
     def post(self, request, member_id):
         member = User.objects.get(id=member_id)
         reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
         result = member.profile.complete_signup(
             SignupTriggeredBy.ADMIN_OVERRIDE_ACTIVATE,
             request=request,
@@ -197,7 +212,8 @@ class MemberAdminDisabledAccess(APIView):
     Orthogonal to state / subscription_status — flips the
     `admin_disabled_access` flag so an operator can revoke access during a
     dispute or pause without cancelling billing. Body: {"disabled": true|false,
-    "reason": "..."}; the reason is optional and kept with the audit entries.
+    "reason": "..."}; the reason is kept with the audit entries and
+    required while REQUIRE_ADMIN_ACTION_REASON is on.
     """
 
     permission_classes = (permissions.IsAdminUser,)
@@ -208,6 +224,8 @@ class MemberAdminDisabledAccess(APIView):
         if not isinstance(disabled, bool):
             return Response(status=status.HTTP_400_BAD_REQUEST)
         reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
         member.profile.set_admin_disabled_access(
             disabled, request=request, admin_reason=reason
         )
@@ -219,7 +237,8 @@ class MemberCancelMembership(StripeAPIView):
     post: Admin cancels a member's membership.
 
     Body: {"timing": "at_period_end" | "immediately", "reason": "..."}; the
-    reason is optional and kept with the member's cancellation audit entry.
+    reason is kept with the cancellation audit entries and required
+    while REQUIRE_ADMIN_ACTION_REASON is on.
 
     With a live Stripe subscription, orchestrates the Stripe cancel here
     then complete_cancel(ADMIN_OVERRIDE_CANCEL) reacts on the profile
@@ -233,6 +252,8 @@ class MemberCancelMembership(StripeAPIView):
         member = User.objects.get(id=member_id)
         profile = member.profile
         reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
 
         # No live subscription (Stripe disabled, or never subscribed):
         # nothing to cancel in Stripe, so just deactivate the member.
@@ -528,11 +549,12 @@ class MemberStateLock(APIView):
     """
     post: Lock or unlock a member's state against automated changes.
 
-    Body: {"locked": true|false, "reason": "..."}; the reason is optional and
-    kept with the audit entries. Locking is refused (409) for an active
-    member: the lock guards against automated activation, so it is only
-    meaningful while a member is noob or inactive. A live subscription is
-    not grounds for refusal — see Profile.set_state_locked.
+    Body: {"locked": true|false, "reason": "..."}; the reason is kept with
+    the audit entries and required while REQUIRE_ADMIN_ACTION_REASON is on.
+    Locking is refused (409) for an active member: the lock guards against
+    automated activation, so it is only meaningful while a member is noob or
+    inactive. A live subscription is not grounds for refusal — see
+    Profile.set_state_locked.
     """
 
     permission_classes = (permissions.IsAdminUser,)
@@ -543,6 +565,8 @@ class MemberStateLock(APIView):
         if not isinstance(locked, bool):
             return Response(status=status.HTTP_400_BAD_REQUEST)
         reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
 
         if not member.profile.set_state_locked(
             locked, request=request, admin_reason=reason

@@ -113,6 +113,7 @@ class GetConfig(APIView):
             "enableRecentSwipesPage": config.ENABLE_RECENT_SWIPES_PAGE,
             "enableReportIssue": config.ENABLE_REPORT_ISSUE,
             "enableMembershipStatusCard": config.ENABLE_MEMBERSHIP_STATUS_CARD,
+            "requireAdminActionReason": config.REQUIRE_ADMIN_ACTION_REASON,
             "enableInvoiceBilling": config.ENABLE_INVOICE_BILLING,
             "invoiceBillingNote": (
                 config.INVOICE_BILLING_NOTE if config.ENABLE_INVOICE_BILLING else ""
