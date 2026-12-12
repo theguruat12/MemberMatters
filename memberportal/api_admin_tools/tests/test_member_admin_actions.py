@@ -298,3 +298,251 @@ class TestMemberLogs:
         assert event["description"] == "Something happened."
         assert event["logtype"] == "Admin Action"
         assert event["date"] is not None
+
+
+# --- the reason an admin gives for an action ---------------------------------
+#
+# Stored in the audit entry's `data` (as MarkInvoicePaid does with its
+# comment) rather than appended to `description`, which is a 500-character
+# column that PostgreSQL enforces.
+
+REASON = "Card reported lost at the front desk."
+
+
+def with_reason(profile, reason=REASON):
+    """Descriptions of this member's log entries that carry the reason."""
+    return list(
+        UserEventLog.objects.filter(user=profile.user, data=reason).values_list(
+            "description", flat=True
+        )
+    )
+
+
+def admin_name(admin_member):
+    return admin_member.get_full_name()
+
+
+class TestReasonIsRecorded:
+    def test_make_member(self, admin_client, admin_member):
+        profile = ProfileFactory(inactive=True)
+
+        admin_client.post(
+            url(profile, "make-member"), {"reason": REASON}, format="json"
+        )
+
+        name = admin_name(admin_member)
+        assert with_reason(profile) == [f"{name} activated member."]
+        assert with_reason(admin_member) == [
+            f"{name} activated member ({profile.get_full_name()})."
+        ]
+
+    @pytest.mark.parametrize(
+        "paused_before, disabled, action",
+        [(False, True, "paused"), (True, False, "resumed")],
+    )
+    def test_pausing_and_resuming_access(
+        self, admin_client, admin_member, paused_before, disabled, action
+    ):
+        profile = ProfileFactory(active=True, admin_disabled_access=paused_before)
+
+        admin_client.post(
+            url(profile, "admin-disabled-access"),
+            {"disabled": disabled, "reason": REASON},
+            format="json",
+        )
+
+        assert with_reason(profile) == [f"Access {action} by admin."]
+        assert with_reason(admin_member) == [
+            f"{admin_name(admin_member)} {action} access for "
+            f"{profile.get_full_name()}."
+        ]
+
+    @pytest.mark.parametrize(
+        "locked_before, locked, action",
+        [(False, True, "locked"), (True, False, "unlocked")],
+    )
+    def test_locking_and_unlocking(
+        self, admin_client, admin_member, locked_before, locked, action
+    ):
+        profile = ProfileFactory(inactive=True, state_locked=locked_before)
+
+        admin_client.post(
+            url(profile, "state-lock"),
+            {"locked": locked, "reason": REASON},
+            format="json",
+        )
+
+        assert with_reason(profile) == [f"Account state {action} by admin."]
+        assert with_reason(admin_member) == [
+            f"{admin_name(admin_member)} {action} the account state for "
+            f"{profile.get_full_name()}."
+        ]
+
+    @pytest.mark.parametrize(
+        "state", ["active", "noob"], ids=["deactivated", "signup_lapsed"]
+    )
+    def test_cancelling_without_a_subscription(self, admin_client, admin_member, state):
+        profile = ProfileFactory(state=state)
+
+        admin_client.post(
+            url(profile, "cancel-membership"), {"reason": REASON}, format="json"
+        )
+
+        how = "cancelled membership with no live subscription"
+        assert with_reason(profile) == [f"Admin {how} (by {admin_name(admin_member)})."]
+        assert with_reason(admin_member) == [
+            f"{admin_name(admin_member)} {how} ({profile.get_full_name()})."
+        ]
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [{"active": True, "state_locked": True}, {"inactive": True}],
+        ids=["refused_by_the_lock", "already_inactive"],
+    )
+    def test_a_cancel_that_changes_nothing_is_not_recorded_as_one(
+        self, admin_client, admin_member, kwargs
+    ):
+        # complete_cancel refuses a locked active member and has nothing to
+        # do for an inactive one; neither may be logged as a cancellation.
+        profile = ProfileFactory(**kwargs)
+
+        admin_client.post(
+            url(profile, "cancel-membership"), {"reason": REASON}, format="json"
+        )
+
+        assert with_reason(profile) == []
+        assert with_reason(admin_member) == []
+        assert not any("cancelled membership" in d for d in descriptions(profile))
+
+    def test_cancelling_at_period_end(self, admin_client, admin_member, stripe_cancel):
+        profile = subscribed()
+
+        admin_client.post(
+            url(profile, "cancel-membership"),
+            {"timing": "at_period_end", "reason": REASON},
+            format="json",
+        )
+
+        how = "scheduled membership cancellation at period end"
+        assert with_reason(profile) == [f"Admin {how} (by {admin_name(admin_member)})."]
+        assert with_reason(admin_member) == [
+            f"{admin_name(admin_member)} {how} ({profile.get_full_name()})."
+        ]
+
+    def test_cancelling_immediately(
+        self,
+        admin_client,
+        admin_member,
+        stripe_cancel,
+        django_capture_on_commit_callbacks,
+    ):
+        profile = subscribed()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            admin_client.post(
+                url(profile, "cancel-membership"),
+                {"timing": "immediately", "reason": REASON},
+                format="json",
+            )
+
+        how = "cancelled membership immediately"
+        assert with_reason(profile) == [f"Admin {how} (by {admin_name(admin_member)})."]
+        # deactivate() adds its own "deactivated member" entry for the admin;
+        # the reason belongs to the cancellation entry.
+        assert with_reason(admin_member) == [
+            f"{admin_name(admin_member)} {how} ({profile.get_full_name()})."
+        ]
+
+    def test_the_reason_is_trimmed(self, admin_client):
+        profile = ProfileFactory(active=True)
+
+        admin_client.post(
+            url(profile, "admin-disabled-access"),
+            {"disabled": True, "reason": f"  {REASON}\n"},
+            format="json",
+        )
+
+        assert with_reason(profile) == ["Access paused by admin."]
+
+    def test_a_long_reason_is_kept_whole_and_out_of_the_description(self, admin_client):
+        reason = "x" * 2000
+        profile = ProfileFactory(active=True)
+
+        admin_client.post(
+            url(profile, "admin-disabled-access"),
+            {"disabled": True, "reason": reason},
+            format="json",
+        )
+
+        assert with_reason(profile, reason) == ["Access paused by admin."]
+
+    def test_without_a_reason_nothing_carries_one(self, admin_client):
+        profile = ProfileFactory(active=True)
+
+        admin_client.post(
+            url(profile, "admin-disabled-access"), {"disabled": True}, format="json"
+        )
+
+        assert "Access paused by admin." in descriptions(profile)
+        assert (
+            not UserEventLog.objects.filter(logtype="admin").exclude(data="").exists()
+        )
+
+    def test_a_reason_that_is_not_text_is_ignored(self, admin_client):
+        profile = ProfileFactory(active=True)
+
+        response = admin_client.post(
+            url(profile, "admin-disabled-access"),
+            {"disabled": True, "reason": ["not", "text"]},
+            format="json",
+        )
+
+        assert response.status_code == 200
+        assert (
+            not UserEventLog.objects.filter(logtype="admin").exclude(data="").exists()
+        )
+
+    @pytest.mark.parametrize("action", ["make-member", "cancel-membership"])
+    def test_a_body_that_is_not_an_object_counts_as_no_reason(
+        self, admin_client, action
+    ):
+        profile = ProfileFactory(inactive=True)
+
+        response = admin_client.post(url(profile, action), [], format="json")
+
+        assert response.status_code == 200
+
+    def test_a_refused_action_records_no_reason(self, admin_client):
+        profile = ProfileFactory(active=True)
+
+        admin_client.post(
+            url(profile, "state-lock"),
+            {"locked": True, "reason": REASON},
+            format="json",
+        )
+
+        assert with_reason(profile) == []
+
+
+class TestMemberLogsShowTheReason:
+    def test_each_event_carries_its_id_and_data(self, admin_client):
+        profile = ProfileFactory()
+        event = UserEventLog.objects.create(
+            user=profile.user, description="Paused.", logtype="admin", data=REASON
+        )
+
+        response = admin_client.get(url(profile, "logs"))
+
+        (row,) = response.data["userEventLogs"]
+        assert row["id"] == event.id
+        assert row["data"] == REASON
+
+    def test_an_event_without_data_returns_an_empty_string(self, admin_client):
+        profile = ProfileFactory()
+        UserEventLog.objects.create(
+            user=profile.user, description="Paused.", logtype="admin", data=None
+        )
+
+        response = admin_client.get(url(profile, "logs"))
+
+        assert response.data["userEventLogs"][0]["data"] == ""
