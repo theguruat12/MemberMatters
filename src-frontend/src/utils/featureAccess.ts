@@ -44,13 +44,17 @@ export function featureAllows(
 // Whether the route guard should turn the viewer away. Only routes that opt
 // in with staffBypassesFlag are checked here: their APIs refuse members, so
 // the guard sends members to a 403 page instead of a page that can't load.
-// Other flagged routes are left to their own APIs, as before.
+// Other flagged routes are left to their own APIs, as before. So is every
+// route while the config hasn't loaded: the guard falls through when
+// /api/config/ fails, and a flag it never received isn't a flag that's off.
 export function routeBlockedByFeature(
   meta: FlaggedPage,
   features: Features,
   viewer: FeatureViewer
 ): boolean {
   return (
-    meta.staffBypassesFlag === true && !featureAllows(meta, features, viewer)
+    meta.staffBypassesFlag === true &&
+    Object.keys(features).length > 0 &&
+    !featureAllows(meta, features, viewer)
   );
 }
