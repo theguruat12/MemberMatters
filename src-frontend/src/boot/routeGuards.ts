@@ -2,6 +2,8 @@ import { Platform } from 'quasar';
 import { defineBoot } from '#q-app';
 import store from 'src/store';
 import type { MemberState } from '../pages/pageAndRouteConfig';
+import { routeBlockedByFeature } from '../utils/featureAccess';
+import type { FlaggedPage } from '../utils/featureAccess';
 
 // Signup stages FORCE_SIGNUP_COMPLETION redirects out of. 'awaiting_payment' is
 // deliberately absent: those members have finished every step they can and are
@@ -100,6 +102,13 @@ export default defineBoot(({ router }) => {
       !FORCED_SIGNUP_ROUTES.includes(to.name as string)
     ) {
       return next({ name: 'membershipPlan' });
+    }
+
+    // Pages a space can switch off for members but keep for staff (Last Seen,
+    // Recent Swipes): their APIs refuse members, so send members to a 403
+    // rather than a page that can't load.
+    if (routeBlockedByFeature(to.meta as FlaggedPage, features, profile)) {
+      return next({ name: 'Error403' });
     }
 
     // Check the route's allowedStates (member state gating). Staff bypass.
