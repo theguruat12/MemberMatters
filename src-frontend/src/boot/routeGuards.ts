@@ -104,13 +104,6 @@ export default defineBoot(({ router }) => {
       return next({ name: 'membershipPlan' });
     }
 
-    // Pages a space can switch off for members but keep for staff (Last Seen,
-    // Recent Swipes): their APIs refuse members, so send members to a 403
-    // rather than a page that can't load.
-    if (routeBlockedByFeature(to.meta as FlaggedPage, features, profile)) {
-      return next({ name: 'Error403' });
-    }
-
     // Check the route's allowedStates (member state gating). Staff bypass.
     // Fails closed: a missing profile / memberStatus on a gated route is
     // treated as not-allowed so a not-yet-loaded profile can't slip past.
@@ -122,6 +115,14 @@ export default defineBoot(({ router }) => {
       ) {
         return next({ name: 'Error403MemberOnly' });
       }
+    }
+
+    // Pages a space can switch off for members but keep for staff (Last Seen,
+    // Recent Swipes): their APIs refuse members, so send members to a 403
+    // rather than a page that can't load. Runs after the member-state check
+    // so a member who isn't active still gets the page that explains why.
+    if (routeBlockedByFeature(to.meta as FlaggedPage, features, profile)) {
+      return next({ name: 'Error403' });
     }
 
     // if we are authenticating via SSO then don't update the route unless we're registering
