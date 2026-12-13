@@ -98,6 +98,16 @@ export default {
     mobileTooLong: 'Your mobile number must be 16 characters or fewer.',
     vehiclePlateTooLong:
       'Your vehicle registration plate must be 30 characters or fewer.',
+    emergencyContactNameRequired: "Please enter your emergency contact's name.",
+    emergencyContactPhoneRequired:
+      "Please enter your emergency contact's phone number.",
+    emergencyContactNameTooLong:
+      "The emergency contact's name must be 100 characters or fewer.",
+    emergencyContactPhoneTooLong:
+      "The emergency contact's phone number must be 20 characters or fewer.",
+    emergencyContactRelationshipTooLong:
+      'The relationship to the emergency contact must be 50 characters or fewer.',
+    emergencyContactInvalid: 'The emergency contact details are not valid.',
     pageNotFound: 'Page not found',
     noValue: 'No Value',
     noData: 'No records found',
@@ -219,6 +229,8 @@ export default {
     invalidEmail: 'Please enter a valid email.',
     invalidPassword: 'Please enter a valid password.',
     invalidPhone: 'Please enter a valid phone number.',
+    invalidEmergencyContactPhone:
+      'Please enter a valid phone number for the emergency contact.',
     passwordNotMatch: "Sorry, but your passwords don't match.",
     cannotBeEmpty: 'This field cannot be empty.',
     futureDate: 'Date must be today or in the future.',
@@ -315,6 +327,10 @@ export default {
     vehicleRegistrationNote:
       'Please enter your vehicle registration plate if you have any. Separate multiple with a space. We use this to help manage parking.',
     excludeFromEmailExport: 'Excluded from email exports',
+    emergencyContact: 'Emergency Contact',
+    emergencyContactName: 'Emergency Contact Name',
+    emergencyContactPhone: 'Emergency Contact Phone',
+    emergencyContactRelationship: 'Relationship to Member',
   },
   digitalId: {
     title: 'Digital ID',

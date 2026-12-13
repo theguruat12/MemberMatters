@@ -394,6 +394,10 @@ CONSTANCE_CONFIG = {
         True,
         "If true, members must enter a screen name / nickname during signup. If false, the field is optional.",
     ),
+    "COLLECT_EMERGENCY_CONTACT_INFO": (
+        False,
+        "If true, members must give an emergency contact name and phone number (and optionally their relationship) during signup, and can edit them, but not clear them, on the profile page (subject to MEMBER_CAN_EDIT_BASIC_DETAILS). If false, the fields aren't shown to members and are ignored if sent, except that a member who already has one can still correct or remove it. Admins can view and edit them either way, and can always save a member without one. Emergency contacts are never sent to API-key clients.",
+    ),
     "FORCE_SIGNUP_COMPLETION": (
         True,
         "Redirect new members to the membership plan screen until they finish signing up. "
@@ -412,7 +416,7 @@ CONSTANCE_CONFIG = {
     ),
     "MEMBER_CAN_EDIT_BASIC_DETAILS": (
         True,
-        "If true, members can edit their own email, first/last name, and phone number on the profile page. If false, those fields become read-only and members must contact an admin to change them. Useful as a safeguard against unintentional edits.",
+        "If true, members can edit their own email, first/last name, phone number and emergency contact (if COLLECT_EMERGENCY_CONTACT_INFO is on) on the profile page. If false, those fields become read-only and members must contact an admin to change them. Useful as a safeguard against unintentional edits.",
     ),
     "MEMBER_CAN_EDIT_EMAIL": (
         True,
@@ -594,6 +598,7 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "MEMBER_CAN_ENTER_ACCESS_CARD",
                 "COLLECT_VEHICLE_REGISTRATION_PLATE",
                 "REQUIRE_SCREEN_NAME",
+                "COLLECT_EMERGENCY_CONTACT_INFO",
                 "SIGNUP_REQUIRE_PRIVACY_CONSENT",
                 "SIGNUP_PRIVACY_POLICY_URL",
                 "SIGNUP_PRIVACY_POLICY_TEXT",

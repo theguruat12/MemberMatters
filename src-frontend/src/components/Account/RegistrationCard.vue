@@ -104,6 +104,50 @@
               :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
             ></q-input>
 
+            <template v-if="collectEmergencyContactInfo">
+              <div class="col-12 text-subtitle2">
+                {{ $t('form.emergencyContact') }}
+              </div>
+
+              <q-input
+                v-model="form.emergencyContactName"
+                class="col-12 col-sm-6"
+                filled
+                :maxlength="100"
+                :label="requiredLabel($t('form.emergencyContactName'))"
+                lazy-rules
+                :rules="[
+                  (val) =>
+                    validateNotEmpty((val ?? '').trim()) ||
+                    $t('validation.cannotBeEmpty'),
+                ]"
+              />
+              <q-input
+                v-model="form.emergencyContactPhone"
+                class="col-12 col-sm-6"
+                filled
+                type="tel"
+                :maxlength="20"
+                :label="requiredLabel($t('form.emergencyContactPhone'))"
+                lazy-rules
+                :rules="[
+                  (val) =>
+                    validateNotEmpty((val ?? '').trim()) ||
+                    $t('validation.cannotBeEmpty'),
+                  (val) =>
+                    validatePhone(val, phoneRegion) ||
+                    $t('validation.invalidEmergencyContactPhone'),
+                ]"
+              />
+              <q-input
+                v-model="form.emergencyContactRelationship"
+                class="col-12"
+                filled
+                :maxlength="50"
+                :label="$t('form.emergencyContactRelationship')"
+              />
+            </template>
+
             <q-input
               class="col-12"
               v-model="form.password"
@@ -273,6 +317,9 @@ export default defineComponent({
         mobile: null,
         password: null,
         vehicleRegistrationPlate: null,
+        emergencyContactName: null,
+        emergencyContactPhone: null,
+        emergencyContactRelationship: null,
         privacyConsent: false,
       },
     };
@@ -289,6 +336,9 @@ export default defineComponent({
     // Match backend: parse national-format with PROFILE_DEFAULT_PHONE_REGION.
     phoneRegion(): string {
       return this.features?.signup?.defaultPhoneRegion || 'AU';
+    },
+    collectEmergencyContactInfo(): boolean {
+      return this.features?.signup?.collectEmergencyContactInfo === true;
     },
   },
   methods: {
@@ -325,6 +375,9 @@ export default defineComponent({
           mobile,
           password: this.form.password,
           vehicleRegistrationPlate: this.form.vehicleRegistrationPlate,
+          emergencyContactName: this.form.emergencyContactName,
+          emergencyContactPhone: this.form.emergencyContactPhone,
+          emergencyContactRelationship: this.form.emergencyContactRelationship,
           captchaToken: this.captchaToken,
         })
         .then(() => {

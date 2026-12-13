@@ -94,6 +94,15 @@ export default {
     screenNameTooLong: 'Ditt användarnamn får vara högst 30 tecken.',
     mobileTooLong: 'Ditt mobilnummer får vara högst 16 tecken.',
     vehiclePlateTooLong: 'Ditt registreringsnummer får vara högst 30 tecken.',
+    emergencyContactNameRequired: 'Ange namnet på din nödkontakt.',
+    emergencyContactPhoneRequired: 'Ange telefonnumret till din nödkontakt.',
+    emergencyContactNameTooLong:
+      'Nödkontaktens namn får vara högst 100 tecken.',
+    emergencyContactPhoneTooLong:
+      'Nödkontaktens telefonnummer får vara högst 20 tecken.',
+    emergencyContactRelationshipTooLong:
+      'Relationen till nödkontakten får vara högst 50 tecken.',
+    emergencyContactInvalid: 'Nödkontaktens uppgifter är inte giltiga.',
     pageNotFound: 'Sidan kan inte hittas',
     noValue: 'Inget värde',
     noData: 'Ingen data hittas',
@@ -212,6 +221,8 @@ export default {
     invalidEmail: 'Ange en giltig email.',
     invalidPassword: 'Ange ett giltigt lösenord.',
     invalidPhone: 'Ange ett giltigt telefonnummer.',
+    invalidEmergencyContactPhone:
+      'Ange ett giltigt telefonnummer till nödkontakten.',
     passwordNotMatch: 'Lösenorden matchar inte.',
     cannotBeEmpty: 'Detta fält kan inte vara tomt.',
     futureDate: 'Datum måste vara idag eller i framtiden.',
@@ -304,6 +315,10 @@ export default {
     vehicleRegistrationNote:
       'Fyll i ditt fordons registreringsnummer. Ange flera med mellanslag emellean. Vi använder detta för att hantera parkering.',
     excludeFromEmailExport: 'Uteslut från email exports',
+    emergencyContact: 'Nödkontakt',
+    emergencyContactName: 'Nödkontaktens namn',
+    emergencyContactPhone: 'Nödkontaktens telefonnummer',
+    emergencyContactRelationship: 'Relation till medlemmen',
   },
   digitalId: {
     title: 'Digitalt ID',
