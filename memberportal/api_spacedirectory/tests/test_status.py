@@ -3,6 +3,8 @@
 from decimal import Decimal
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from api_spacedirectory.models import (
     SpaceAPI,
@@ -95,3 +97,13 @@ def test_it_counts_members_and_who_is_present(api_client, sensors):
 
     assert response.data["sensors"]["total_member_count"] == [{"value": 0}]
     assert response.data["sensors"]["people_now_present"] == [{"value": 0}]
+
+
+def test_it_reads_sensor_properties_in_one_query(api_client, sensors):
+    table = SpaceAPISensorProperties._meta.db_table
+
+    with CaptureQueriesContext(connection) as queries:
+        api_client.get(URL)
+
+    property_reads = [q for q in queries if table in q["sql"]]
+    assert len(property_reads) == 1
