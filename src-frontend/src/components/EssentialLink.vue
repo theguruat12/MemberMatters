@@ -44,6 +44,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import { featureAllows } from '../utils/featureAccess';
+import { hasPagePermission } from '../utils/pagePermission';
 
 export default {
   name: 'EssentialLink',
@@ -111,6 +112,10 @@ export default {
 
         // all other feature flags; staff bypass where the link opts in
         if (!featureAllows(link, this.features, this.profile)) {
+          return false;
+        }
+
+        if (!hasPagePermission(this.profile, link.permission)) {
           return false;
         }
 
