@@ -176,7 +176,7 @@ export default {
       loading: false,
       filter: '',
       pagination: {
-        sortBy: 'id',
+        sortBy: 'name',
         descending: false,
         rowsPerPage: this.$q.screen.xs ? 3 : 10,
       },
