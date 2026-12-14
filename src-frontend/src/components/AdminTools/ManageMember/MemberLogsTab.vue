@@ -36,6 +36,7 @@
         <div class="row">
           <q-input
             v-if="$q.screen.xs"
+            ref="searchInput"
             v-model="filter"
             outlined
             dense
@@ -52,6 +53,7 @@
 
       <template v-if="$q.screen.gt.xs" v-slot:top-right>
         <q-input
+          ref="searchInput"
           v-model="filter"
           outlined
           dense
@@ -470,8 +472,10 @@
 import formatMixin from '@mixins/formatMixin';
 import icons from '@icons';
 import { mapGetters } from 'vuex';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { logRowDetail } from '../../../utils/adminActions';
+import type { QInput } from 'quasar';
+import { useCtrlF } from 'src/composables/search';
 
 export default defineComponent({
   name: 'MemberLogsTab',
@@ -483,6 +487,11 @@ export default defineComponent({
     },
   },
   emits: ['memberUpdated'],
+  setup() {
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       logs: {
