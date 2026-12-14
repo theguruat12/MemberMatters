@@ -44,6 +44,7 @@ from memberbucks.models import (
     MemberbucksProductPurchaseLog,
 )
 from profile.models import (
+    CompleteCancelOutcome,
     CompleteSignupOutcome,
     Profile,
     SignupTriggeredBy,
@@ -133,6 +134,41 @@ class SignupProgress(APIView):
         return Response(result)
 
 
+def _admin_action_reason(request):
+    """The reason an admin gave for a member action, trimmed ("" if none).
+
+    Returns None when REQUIRE_ADMIN_ACTION_REASON is on and no reason was
+    given; the caller then refuses the action with _reason_required() before
+    changing anything.
+
+    Kept in the audit entries' `data` rather than their description, so a
+    long reason can't overflow the 500-character description column.
+    """
+    # A JSON body needn't be an object; anything else carries no reason.
+    data = request.data if isinstance(request.data, dict) else {}
+    reason = data.get("reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason and config.REQUIRE_ADMIN_ACTION_REASON:
+        return None
+    return reason
+
+
+def _reason_required():
+    return Response(
+        {"success": False, "message": "adminTools.reasonRequired"},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+def _log_admin_cancel(request, profile, how, reason):
+    """Audit an admin cancellation on both sides, with the admin's reason."""
+    admin = request.user.get_full_name()
+    profile.user.log_event(f"Admin {how} (by {admin}).", "admin", data=reason)
+    request.user.log_event(
+        f"{admin} {how} ({profile.get_full_name()}).", "admin", data=reason
+    )
+
+
 class MakeMember(APIView):
     """
     post: Activate a member ("Make Member") — admin override.
@@ -143,15 +179,22 @@ class MakeMember(APIView):
 
     Deactivation is not handled here — it flows through
     MemberCancelMembership.
+
+    Body: {"reason": "..."}, kept with the audit entries. Optional
+    unless REQUIRE_ADMIN_ACTION_REASON is on (400 adminTools.reasonRequired).
     """
 
     permission_classes = (permissions.IsAdminUser,)
 
     def post(self, request, member_id):
         member = User.objects.get(id=member_id)
+        reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
         result = member.profile.complete_signup(
             SignupTriggeredBy.ADMIN_OVERRIDE_ACTIVATE,
             request=request,
+            admin_reason=reason,
         )
         if result.outcome == CompleteSignupOutcome.STATE_LOCKED:
             return Response(
@@ -168,7 +211,9 @@ class MemberAdminDisabledAccess(APIView):
 
     Orthogonal to state / subscription_status — flips the
     `admin_disabled_access` flag so an operator can revoke access during a
-    dispute or pause without cancelling billing. Body: {"disabled": true|false}
+    dispute or pause without cancelling billing. Body: {"disabled": true|false,
+    "reason": "..."}; the reason is kept with the audit entries and
+    required while REQUIRE_ADMIN_ACTION_REASON is on.
     """
 
     permission_classes = (permissions.IsAdminUser,)
@@ -178,7 +223,12 @@ class MemberAdminDisabledAccess(APIView):
         disabled = request.data.get("disabled")
         if not isinstance(disabled, bool):
             return Response(status=status.HTTP_400_BAD_REQUEST)
-        member.profile.set_admin_disabled_access(disabled, request=request)
+        reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
+        member.profile.set_admin_disabled_access(
+            disabled, request=request, admin_reason=reason
+        )
         return Response({"success": True})
 
 
@@ -186,7 +236,9 @@ class MemberCancelMembership(StripeAPIView):
     """
     post: Admin cancels a member's membership.
 
-    Body: {"timing": "at_period_end" | "immediately"}
+    Body: {"timing": "at_period_end" | "immediately", "reason": "..."}; the
+    reason is kept with the cancellation audit entries and required
+    while REQUIRE_ADMIN_ACTION_REASON is on.
 
     With a live Stripe subscription, orchestrates the Stripe cancel here
     then complete_cancel(ADMIN_OVERRIDE_CANCEL) reacts on the profile
@@ -199,13 +251,29 @@ class MemberCancelMembership(StripeAPIView):
     def post(self, request, member_id):
         member = User.objects.get(id=member_id)
         profile = member.profile
+        reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
 
         # No live subscription (Stripe disabled, or never subscribed):
         # nothing to cancel in Stripe, so just deactivate the member.
         if not profile.stripe_subscription_id:
-            profile.complete_cancel(
+            result = profile.complete_cancel(
                 CancelTriggeredBy.ADMIN_OVERRIDE_CANCEL, request=request
             )
+            # Only an actual cancellation is audited as one: a lock refusal
+            # is logged by complete_cancel, and an inactive member has
+            # nothing to cancel.
+            if result.outcome in (
+                CompleteCancelOutcome.DEACTIVATED,
+                CompleteCancelOutcome.SIGNUP_LAPSED,
+            ):
+                _log_admin_cancel(
+                    request,
+                    profile,
+                    "cancelled membership with no live subscription",
+                    reason,
+                )
             admin_subject = (
                 f"{request.user.get_full_name()} cancelled "
                 f"{profile.get_full_name()}'s membership (no live subscription)."
@@ -232,10 +300,10 @@ class MemberCancelMembership(StripeAPIView):
             )
 
         if timing == "at_period_end":
-            return self._cancel_at_period_end(request, profile)
-        return self._cancel_immediately(request, profile)
+            return self._cancel_at_period_end(request, profile, reason)
+        return self._cancel_immediately(request, profile, reason)
 
-    def _cancel_at_period_end(self, request, profile):
+    def _cancel_at_period_end(self, request, profile, reason):
         # Schedule cancel-at-period-end on Stripe. complete_cancel is NOT
         # called yet — the actual deactivation flows through
         # customer.subscription.deleted when the period ends.
@@ -264,10 +332,11 @@ class MemberCancelMembership(StripeAPIView):
                     locked.subscription_status = "cancelling"
                     locked.save(update_fields=["subscription_status"])
 
-                    locked.user.log_event(
-                        f"Admin scheduled membership cancellation at "
-                        f"period end (by {request.user.get_full_name()}).",
-                        "admin",
+                    _log_admin_cancel(
+                        request,
+                        locked,
+                        "scheduled membership cancellation at period end",
+                        reason,
                     )
 
                     with member_email_translation(locked.user):
@@ -313,7 +382,7 @@ class MemberCancelMembership(StripeAPIView):
             _email_admin_cancel_failed(request.user)
         return Response({"success": False})
 
-    def _cancel_immediately(self, request, profile):
+    def _cancel_immediately(self, request, profile, reason):
         # Immediate cancel: capture period_end for the audit "Xd Yh remaining"
         # line, do Stripe-side cleanup (void invoices + Subscription.delete)
         # on_commit, then call complete_cancel(ADMIN_OVERRIDE_CANCEL) for the
@@ -353,6 +422,10 @@ class MemberCancelMembership(StripeAPIView):
                     "stripe_subscription_id",
                     "subscription_status",
                 ]
+            )
+
+            _log_admin_cancel(
+                request, locked, "cancelled membership immediately", reason
             )
 
             if period_end_dt:
@@ -476,10 +549,12 @@ class MemberStateLock(APIView):
     """
     post: Lock or unlock a member's state against automated changes.
 
-    Body: {"locked": true|false}. Locking is refused (409) for an active
-    member: the lock guards against automated activation, so it is only
-    meaningful while a member is noob or inactive. A live subscription is
-    not grounds for refusal — see Profile.set_state_locked.
+    Body: {"locked": true|false, "reason": "..."}; the reason is kept with
+    the audit entries and required while REQUIRE_ADMIN_ACTION_REASON is on.
+    Locking is refused (409) for an active member: the lock guards against
+    automated activation, so it is only meaningful while a member is noob or
+    inactive. A live subscription is not grounds for refusal — see
+    Profile.set_state_locked.
     """
 
     permission_classes = (permissions.IsAdminUser,)
@@ -489,8 +564,13 @@ class MemberStateLock(APIView):
         locked = request.data.get("locked")
         if not isinstance(locked, bool):
             return Response(status=status.HTTP_400_BAD_REQUEST)
+        reason = _admin_action_reason(request)
+        if reason is None:
+            return _reason_required()
 
-        if not member.profile.set_state_locked(locked, request=request):
+        if not member.profile.set_state_locked(
+            locked, request=request, admin_reason=reason
+        ):
             return Response(
                 {"success": False, "message": "adminTools.lockNotAllowed"},
                 status=status.HTTP_409_CONFLICT,
@@ -1413,9 +1493,13 @@ class MemberLogs(APIView):
         ]:
             user_event_logs.append(
                 {
+                    "id": user_event_log.id,
                     "date": user_event_log.date,
                     "description": user_event_log.description,
                     "logtype": user_event_log.get_logtype_display(),
+                    # Extra detail, e.g. the reason an admin gave for an
+                    # action or the body of an SMS.
+                    "data": user_event_log.data or "",
                 }
             )
 

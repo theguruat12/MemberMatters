@@ -539,6 +539,10 @@ CONSTANCE_CONFIG = {
         True,
         "Enable the Recent Swipes page for regular members. Admins can always see it.",
     ),
+    "REQUIRE_ADMIN_ACTION_REASON": (
+        False,
+        "Require admins to give a reason when they make someone a member, pause or resume their access, lock or unlock their account state, or cancel their membership. The reason is saved in the member's log either way; this setting makes it mandatory.",
+    ),
 }
 
 CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
@@ -577,6 +581,7 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "ENABLE_DOOR_BUMP_API",
                 "ENABLE_LAST_SEEN_PAGE",
                 "ENABLE_RECENT_SWIPES_PAGE",
+                "REQUIRE_ADMIN_ACTION_REASON",
             ),
         ),
         (

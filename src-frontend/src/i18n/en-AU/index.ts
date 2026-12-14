@@ -543,6 +543,12 @@ export default {
       'This member is locked. Unlock the account before activating them.',
     activateLockedNotAllowed:
       "Can't activate a locked member — unlock the account first.",
+    reasonLabel: 'Reason',
+    reasonOptionalLabel: 'Reason (optional)',
+    reasonHint: "Saved in the member's log.",
+    reasonRequired: 'Please give a reason for this action.',
+    noActiveBillingWarning:
+      "This member has no active billing, so they'll get access without paying for a membership.",
     stateLockedTooltip:
       "Account locked — automated flows (webhooks, self-serve signup) won't modify this member's state.",
     sendWelcomeEmail: 'Send welcome email',

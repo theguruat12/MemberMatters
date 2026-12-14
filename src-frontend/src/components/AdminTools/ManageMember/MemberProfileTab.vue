@@ -471,6 +471,21 @@
                 : $t('adminTools.pauseAccessDescription')
             }}
           </p>
+          <q-banner
+            v-if="selectedMember.adminDisabledAccess && warnOnResumeAccess"
+            dense
+            rounded
+            class="bg-warning text-black q-mb-md"
+          >
+            <template v-slot:avatar>
+              <q-icon :name="icons.warning" />
+            </template>
+            {{ $t('adminTools.noActiveBillingWarning') }}
+          </q-banner>
+          <admin-action-reason
+            v-model="adminDialogs.toggleAccess.reason"
+            :required="requireReason"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
@@ -483,6 +498,7 @@
             color="primary"
             :label="$t('button.confirm')"
             :loading="adminDialogs.toggleAccess.loading"
+            :disable="reasonMissing(adminDialogs.toggleAccess.reason)"
             @click="submitToggleAccess"
           />
         </q-card-actions>
@@ -497,6 +513,21 @@
         </q-card-section>
         <q-card-section class="q-pt-none">
           <p>{{ $t('adminTools.makeMemberDescription') }}</p>
+          <q-banner
+            v-if="warnOnMakeMember"
+            dense
+            rounded
+            class="bg-warning text-black q-mb-md"
+          >
+            <template v-slot:avatar>
+              <q-icon :name="icons.warning" />
+            </template>
+            {{ $t('adminTools.noActiveBillingWarning') }}
+          </q-banner>
+          <admin-action-reason
+            v-model="adminDialogs.makeMember.reason"
+            :required="requireReason"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
@@ -509,6 +540,7 @@
             color="primary"
             :label="$t('button.confirm')"
             :loading="adminDialogs.makeMember.loading"
+            :disable="reasonMissing(adminDialogs.makeMember.reason)"
             @click="submitMakeMember"
           />
         </q-card-actions>
@@ -543,6 +575,11 @@
               ]"
             />
           </template>
+          <admin-action-reason
+            v-model="adminDialogs.cancelMembership.reason"
+            class="q-mt-md"
+            :required="requireReason"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
@@ -555,6 +592,7 @@
             color="primary"
             :label="$t('button.confirm')"
             :loading="adminDialogs.cancelMembership.loading"
+            :disable="reasonMissing(adminDialogs.cancelMembership.reason)"
             @click="submitCancelMembership"
           />
         </q-card-actions>
@@ -581,6 +619,10 @@
                 : $t('adminTools.lockAccountDescription')
             }}
           </p>
+          <admin-action-reason
+            v-model="adminDialogs.lock.reason"
+            :required="requireReason"
+          />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
@@ -593,6 +635,7 @@
             color="primary"
             :label="$t('button.confirm')"
             :loading="adminDialogs.lock.loading"
+            :disable="reasonMissing(adminDialogs.lock.reason)"
             @click="submitLock"
           />
         </q-card-actions>
@@ -708,9 +751,12 @@ import {
   parsePhoneNumberFromString,
   type CountryCode,
 } from 'libphonenumber-js';
+import AdminActionReason from './AdminActionReason.vue';
+import { reasonIsMissing, warnsOfNoBilling } from '../../../utils/adminActions';
 
 export default defineComponent({
   name: 'MemberProfileTab',
+  components: { AdminActionReason },
   mixins: [formMixin, formatMixin],
   props: {
     member: {
@@ -722,14 +768,15 @@ export default defineComponent({
   data() {
     return {
       adminDialogs: {
-        toggleAccess: { isOpen: false, loading: false },
-        makeMember: { isOpen: false, loading: false },
+        toggleAccess: { isOpen: false, loading: false, reason: '' },
+        makeMember: { isOpen: false, loading: false, reason: '' },
         cancelMembership: {
           isOpen: false,
           loading: false,
           timing: 'at_period_end',
+          reason: '',
         },
-        lock: { isOpen: false, loading: false },
+        lock: { isOpen: false, loading: false, reason: '' },
       },
       welcomeLoading: false,
       ensureStripeLoading: false,
@@ -897,7 +944,21 @@ export default defineComponent({
           this.ensureStripeLoading = false;
         });
     },
+    reasonMissing(reason: string): boolean {
+      return reasonIsMissing(reason, this.requireReason);
+    },
+    // Show the server's i18n key for a refused action (e.g. a missing
+    // reason, or a 409 after the member changed elsewhere), else a generic
+    // failure.
+    showActionError(error: { response?: { data?: { message?: string } } }) {
+      const key = error?.response?.data?.message;
+      this.$q.dialog({
+        title: this.$t('error.error'),
+        message: key ? this.$t(key) : this.$t('error.requestFailed'),
+      });
+    },
     openToggleAccessDialog() {
+      this.adminDialogs.toggleAccess.reason = '';
       this.adminDialogs.toggleAccess.isOpen = true;
     },
     submitToggleAccess() {
@@ -905,28 +966,29 @@ export default defineComponent({
       this.$axios
         .post(`/api/admin/members/${this.member.id}/admin-disabled-access/`, {
           disabled: !this.selectedMember.adminDisabledAccess,
+          reason: this.adminDialogs.toggleAccess.reason,
         })
         .then(() => {
           this.adminDialogs.toggleAccess.isOpen = false;
           this.$emit('memberUpdated');
         })
-        .catch(() => {
-          this.$q.dialog({
-            title: this.$t('error.error'),
-            message: this.$t('error.requestFailed'),
-          });
+        .catch((error) => {
+          this.showActionError(error);
         })
         .finally(() => {
           this.adminDialogs.toggleAccess.loading = false;
         });
     },
     openMakeMemberDialog() {
+      this.adminDialogs.makeMember.reason = '';
       this.adminDialogs.makeMember.isOpen = true;
     },
     submitMakeMember() {
       this.adminDialogs.makeMember.loading = true;
       this.$axios
-        .post(`/api/admin/members/${this.member.id}/make-member/`)
+        .post(`/api/admin/members/${this.member.id}/make-member/`, {
+          reason: this.adminDialogs.makeMember.reason,
+        })
         .then(() => {
           this.adminDialogs.makeMember.isOpen = false;
           this.$emit('memberUpdated');
@@ -934,11 +996,7 @@ export default defineComponent({
         .catch((error) => {
           // The button is disabled for a locked member, so a 409 here means
           // they were locked elsewhere since this view loaded.
-          const key = error?.response?.data?.message;
-          this.$q.dialog({
-            title: this.$t('error.error'),
-            message: key ? this.$t(key) : this.$t('error.requestFailed'),
-          });
+          this.showActionError(error);
           this.$emit('memberUpdated');
         })
         .finally(() => {
@@ -947,6 +1005,7 @@ export default defineComponent({
     },
     openCancelMembershipDialog() {
       this.adminDialogs.cancelMembership.timing = 'at_period_end';
+      this.adminDialogs.cancelMembership.reason = '';
       this.adminDialogs.cancelMembership.isOpen = true;
     },
     submitCancelMembership() {
@@ -954,22 +1013,21 @@ export default defineComponent({
       this.$axios
         .post(`/api/admin/members/${this.member.id}/cancel-membership/`, {
           timing: this.adminDialogs.cancelMembership.timing,
+          reason: this.adminDialogs.cancelMembership.reason,
         })
         .then(() => {
           this.adminDialogs.cancelMembership.isOpen = false;
           this.$emit('memberUpdated');
         })
-        .catch(() => {
-          this.$q.dialog({
-            title: this.$t('error.error'),
-            message: this.$t('error.requestFailed'),
-          });
+        .catch((error) => {
+          this.showActionError(error);
         })
         .finally(() => {
           this.adminDialogs.cancelMembership.loading = false;
         });
     },
     openLockDialog() {
+      this.adminDialogs.lock.reason = '';
       this.adminDialogs.lock.isOpen = true;
     },
     submitLock() {
@@ -977,6 +1035,7 @@ export default defineComponent({
       this.$axios
         .post(`/api/admin/members/${this.member.id}/state-lock/`, {
           locked: !this.selectedMember.stateLocked,
+          reason: this.adminDialogs.lock.reason,
         })
         .then(() => {
           this.adminDialogs.lock.isOpen = false;
@@ -986,11 +1045,7 @@ export default defineComponent({
           // The button is disabled for active members, so a 409 here means
           // they were activated elsewhere since this view loaded. Show the
           // server's reason rather than a generic failure.
-          const key = error?.response?.data?.message;
-          this.$q.dialog({
-            title: this.$t('error.error'),
-            message: key ? this.$t(key) : this.$t('error.requestFailed'),
-          });
+          this.showActionError(error);
           this.$emit('memberUpdated');
         })
         .finally(() => {
@@ -1101,6 +1156,30 @@ export default defineComponent({
     },
     hasLiveSub(): boolean {
       return this.selectedMember.subscriptionStatus !== 'inactive';
+    },
+    adminActionFeatures(): {
+      requireAdminActionReason?: boolean;
+      enableMembershipPayments?: boolean;
+    } {
+      return (this as any).features ?? {};
+    },
+    // REQUIRE_ADMIN_ACTION_REASON: the action dialogs need a reason.
+    requireReason(): boolean {
+      return Boolean(this.adminActionFeatures.requireAdminActionReason);
+    },
+    warnOnMakeMember(): boolean {
+      return warnsOfNoBilling(
+        'makeMember',
+        this.selectedMember,
+        Boolean(this.adminActionFeatures.enableMembershipPayments)
+      );
+    },
+    warnOnResumeAccess(): boolean {
+      return warnsOfNoBilling(
+        'resumeAccess',
+        this.selectedMember,
+        Boolean(this.adminActionFeatures.enableMembershipPayments)
+      );
     },
     icons() {
       return icons;

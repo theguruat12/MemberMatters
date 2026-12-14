@@ -669,7 +669,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         except Exception as e:
             capture_exception(e)
 
-    def complete_signup(self, triggered_by, request=None):
+    def complete_signup(self, triggered_by, request=None, admin_reason=""):
         with transaction.atomic():
             locked = Profile.objects.select_for_update().get(pk=self.pk)
             previous_state = locked.state
@@ -744,7 +744,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
 
                 locked.add_default_access()
 
-        self.activate(request)
+        self.activate(request, admin_reason=admin_reason)
         trigger_label = getattr(triggered_by, "value", str(triggered_by))
         self.user.log_event(
             f"Activated via {trigger_label} (from {previous_state}).",
@@ -882,9 +882,10 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             previous_state=previous_state,
         )
 
-    def set_admin_disabled_access(self, disabled, request=None):
+    def set_admin_disabled_access(self, disabled, request=None, admin_reason=""):
         # Admin-only toggle for the access pause (orthogonal to state /
-        # subscription).
+        # subscription). admin_reason is the operator's stated reason, kept
+        # in the audit entries' data.
         with transaction.atomic():
             locked = Profile.objects.select_for_update().get(pk=self.pk)
             was_disabled = locked.admin_disabled_access
@@ -899,8 +900,11 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                     f"{request.user.profile.get_full_name()} {action} access "
                     f"for {self.get_full_name()}.",
                     "admin",
+                    data=admin_reason,
                 )
-                self.user.log_event(f"Access {action} by admin.", "admin")
+                self.user.log_event(
+                    f"Access {action} by admin.", "admin", data=admin_reason
+                )
 
         if was_disabled == disabled:
             return
@@ -933,8 +937,10 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             except Exception as e:
                 capture_exception(e)
 
-    def set_state_locked(self, locked, request=None):
+    def set_state_locked(self, locked, request=None, admin_reason=""):
         # Returns False if locking was refused; unlocking always succeeds.
+        # admin_reason is the operator's stated reason, kept in the audit
+        # entries' data.
         #
         # The lock freezes `state`: no trigger moves it until an explicit
         # unlock. That only means something while a member is noob or
@@ -960,17 +966,21 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                     f"{request.user.profile.get_full_name()} {action} the "
                     f"account state for {self.get_full_name()}.",
                     "admin",
+                    data=admin_reason,
                 )
-            self.user.log_event(f"Account state {action} by admin.", "admin")
+            self.user.log_event(
+                f"Account state {action} by admin.", "admin", data=admin_reason
+            )
 
         self.state_locked = locked
         return True
 
-    def activate(self, request=None, on_transition=None):
+    def activate(self, request=None, on_transition=None, admin_reason=""):
         # Lock + re-read state to keep concurrent callers (e.g. CompleteSignup
         # racing the invoice.paid webhook) from double-running side effects.
         # External I/O (email/SMS, sync_access) runs after the lock is
-        # released — see deactivate() for the rationale.
+        # released — see deactivate() for the rationale. admin_reason is the
+        # operator's stated reason, kept in the admin audit entries' data.
         with transaction.atomic():
             locked = Profile.objects.select_for_update().get(pk=self.pk)
             if locked.state == "active":
@@ -981,10 +991,12 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                 request.user.log_event(
                     f"{request.user.profile.get_full_name()} activated member ({self.get_full_name()}).",
                     "admin",
+                    data=admin_reason,
                 )
                 self.user.log_event(
                     f"{request.user.profile.get_full_name()} activated member.",
                     "admin",
+                    data=admin_reason,
                 )
             else:
                 self.user.log_event(
