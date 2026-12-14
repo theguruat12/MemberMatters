@@ -89,6 +89,20 @@ describe('routeBlockedByFeature', () => {
     expect(routeBlockedByFeature(lastSeen, features, member)).toBe(false);
   });
 
+  it('leaves the route to its API while the config has not loaded', () => {
+    // The guard falls through when /api/config/ fails, so an empty features
+    // object must not read as "switched off".
+    expect(routeBlockedByFeature(lastSeen, {}, member)).toBe(false);
+    expect(routeBlockedByFeature(recentSwipes, {}, null)).toBe(false);
+  });
+
+  it('checks the flag once any of the config has loaded', () => {
+    const features = { enableStatsPage: true };
+
+    expect(routeBlockedByFeature(lastSeen, features, member)).toBe(true);
+    expect(routeBlockedByFeature(lastSeen, features, staff)).toBe(false);
+  });
+
   it('leaves routes that do not opt in to their own API', () => {
     expect(
       routeBlockedByFeature(stats, { enableStatsPage: false }, member)

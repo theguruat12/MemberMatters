@@ -54,11 +54,11 @@ export type CardViewer = {
 
 // The links a card shows, with portal pages resolved to router locations.
 // Resolving a page that doesn't exist or is missing route parameters would
-// throw, the router doesn't check feature flags, and a page the viewer's
-// member state can't open would only show a 403, so links to those pages are
-// left out, as their menu entries are. Staff bypass the member state check, as
-// in the route guard, and a switched-off feature on pages that let staff keep
-// it (see featureAccess.ts).
+// throw, the router only checks feature flags on pages that let staff keep
+// them (see featureAccess.ts), and a page the viewer's member state can't open
+// would only show a 403, so links to those pages are left out, as their menu
+// entries are. Staff bypass the member state check, as in the route guard, and
+// a switched-off feature on pages that let staff keep it.
 export function cardLinks(
   links: CardLink[],
   pages: PortalPage[],
