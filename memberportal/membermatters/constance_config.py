@@ -426,6 +426,10 @@ CONSTANCE_CONFIG = {
         True,
         "If true, members can edit their own email, first/last name, phone number and emergency contact (if COLLECT_EMERGENCY_CONTACT_INFO is on) on the profile page. If false, those fields become read-only and members must contact an admin to change them. Useful as a safeguard against unintentional edits.",
     ),
+    "INSTANT_MESSAGING_PLATFORM": (
+        "",
+        "The name of the instant messaging platform your members use, e.g. Discord or Slack. If set, members are offered an optional \"<platform> Handle\" field on their profile page, labelled with this name, and can edit it even when MEMBER_CAN_EDIT_BASIC_DETAILS is false. If blank, the field isn't shown to members and is ignored if sent, except that a member who already has a handle can still correct or remove it. Admins can view and edit the handle either way, and it's included in the member list for API-key clients.",
+    ),
     "MEMBER_CAN_EDIT_EMAIL": (
         True,
         "If true, members can change their own email address on the profile page (subject to MEMBER_CAN_EDIT_BASIC_DETAILS also being true). If false, the email field is locked and members must contact an admin to change it. Name and phone editing are unaffected by this setting.",
@@ -627,6 +631,7 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
             (
                 "MEMBER_CAN_EDIT_BASIC_DETAILS",
                 "MEMBER_CAN_EDIT_EMAIL",
+                "INSTANT_MESSAGING_PLATFORM",
                 "PROFILE_DEFAULT_PHONE_REGION",
             ),
         ),

@@ -508,6 +508,13 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         max_length=50, blank=True, null=True
     )
 
+    # The member's handle on the space's chat platform, named by
+    # INSTANT_MESSAGING_PLATFORM (Discord, Slack...). Written through
+    # profile/instant_messaging.py: trimmed, and blank is NULL.
+    discord_handle = models.CharField(
+        "Instant messaging handle", max_length=100, blank=True, null=True
+    )
+
     membership_plan = models.ForeignKey(
         PaymentPlan,
         on_delete=models.PROTECT,
@@ -1165,6 +1172,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             "subscriptionStatus": self.subscription_status,
             "stateLocked": self.state_locked,
             "adminDisabledAccess": self.admin_disabled_access,
+            "discordHandle": self.discord_handle,
         }
         if include_emergency_contact:
             profile.update(

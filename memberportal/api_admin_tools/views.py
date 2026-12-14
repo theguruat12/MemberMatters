@@ -58,6 +58,10 @@ from profile.emergency_contact import (
     EmergencyContactError,
     clean_emergency_contact,
 )
+from profile.instant_messaging import (
+    InstantMessagingHandleError,
+    clean_discord_handle,
+)
 from profile.rfid import rfid_format_error, rfid_format_rules
 from services.sanitize import clean_html
 from services import sms
@@ -1167,6 +1171,13 @@ class MemberProfile(APIView):
         except EmergencyContactError as e:
             return Response({"message": e.message}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Taken whether or not INSTANT_MESSAGING_PLATFORM is set, like the
+        # emergency contact above.
+        try:
+            discord_handle = clean_discord_handle(body)
+        except InstantMessagingHandleError as e:
+            return Response({"message": e.message}, status=status.HTTP_400_BAD_REQUEST)
+
         member.email = email
         member.profile.first_name = body.get("firstName")
         member.profile.last_name = body.get("lastName")
@@ -1175,7 +1186,7 @@ class MemberProfile(APIView):
         member.profile.screen_name = screen_name
         member.profile.vehicle_registration_plate = body.get("vehicleRegistrationPlate")
         member.profile.exclude_from_email_export = body.get("excludeFromEmailExport")
-        for column, value in emergency_contact.items():
+        for column, value in (emergency_contact | discord_handle).items():
             setattr(member.profile, column, value)
 
         try:
