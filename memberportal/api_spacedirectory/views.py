@@ -47,8 +47,8 @@ class SpaceDirectoryStatus(APIView):
             # Get the default data
             spaceapi_data = SpaceAPI.objects.get()
 
-            # Get a list of all the sensors
-            spaceapi_sensors = SpaceAPISensor.objects.all()
+            # Get a list of all the sensors, with their properties in one query
+            spaceapi_sensors = SpaceAPISensor.objects.prefetch_related("properties")
 
             # Create an empty dict to add the sensor data to
             sensor_data = {}
@@ -68,9 +68,10 @@ class SpaceDirectoryStatus(APIView):
                 }
 
                 ### Do we have properties? If so, let's add them
-                if len(sensor.properties.all()) > 0:
+                sensor_properties = sensor.properties.all()
+                if sensor_properties:
                     sensor_details["properties"] = {}
-                    for prop in sensor.properties.all():
+                    for prop in sensor_properties:
                         properties = {
                             prop.name: {"value": prop.value, "unit": prop.unit}
                         }
