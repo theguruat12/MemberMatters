@@ -232,6 +232,16 @@
             :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
           />
 
+          <!-- Shown when the site names a platform, or when the member has a
+               handle from before it was blanked. Never required. -->
+          <q-input
+            v-if="showDiscordHandle"
+            v-model="profileForm.discordHandle"
+            outlined
+            :maxlength="100"
+            :label="$t(discordHandleLabel.key, discordHandleLabel.params ?? {})"
+          />
+
           <!-- Shown when the site collects it, or when the member has one from
                before it stopped, so it can still be corrected or removed.
                Never required here: members who joined before it was collected
@@ -334,6 +344,20 @@
 
               <q-item-label caption>
                 {{ $t(`form.excludeFromEmailExport`) }}
+              </q-item-label>
+            </q-item-section>
+          </q-item>
+
+          <q-item v-if="showDiscordHandle" key="discordHandle">
+            <q-item-section>
+              <q-item-label>
+                {{ selectedMember.discordHandle || $t('error.noValue') }}
+              </q-item-label>
+
+              <q-item-label caption>
+                {{
+                  $t(discordHandleLabel.key, discordHandleLabel.params ?? {})
+                }}
               </q-item-label>
             </q-item-section>
           </q-item>
@@ -741,6 +765,11 @@ import {
   showEmergencyContact,
 } from '../../../utils/emergencyContact';
 import {
+  discordHandleLabel,
+  showDiscordHandle,
+  type HandleLabel,
+} from '../../../utils/instantMessaging';
+import {
   rfidFormatMessage,
   rfidInUseMessage,
   rfidLegacyTagMessage,
@@ -791,6 +820,7 @@ export default defineComponent({
         emergencyContactName: '',
         emergencyContactPhone: '',
         emergencyContactRelationship: '',
+        discordHandle: '',
       },
       emergencyContactItems: EMERGENCY_CONTACT_FIELDS,
       initialFormSnapshot: '',
@@ -864,6 +894,7 @@ export default defineComponent({
         this.selectedMember.emergencyContactPhone ?? '';
       this.profileForm.emergencyContactRelationship =
         this.selectedMember.emergencyContactRelationship ?? '';
+      this.profileForm.discordHandle = this.selectedMember.discordHandle ?? '';
       this.initialFormSnapshot = JSON.stringify(this.profileForm);
     },
     onSubmit() {
@@ -1120,6 +1151,18 @@ export default defineComponent({
     },
     collectEmergencyContactInfo(): boolean {
       return this.features?.signup?.collectEmergencyContactInfo === true;
+    },
+    instantMessagingPlatform(): string | undefined {
+      return this.features?.profile?.instantMessagingPlatform;
+    },
+    showDiscordHandle(): boolean {
+      return showDiscordHandle(
+        this.instantMessagingPlatform,
+        this.selectedMember.discordHandle
+      );
+    },
+    discordHandleLabel(): HandleLabel {
+      return discordHandleLabel(this.instantMessagingPlatform);
     },
     showEmergencyContact(): boolean {
       return showEmergencyContact(

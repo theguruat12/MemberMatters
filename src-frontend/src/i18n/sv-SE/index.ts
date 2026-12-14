@@ -103,6 +103,8 @@ export default {
     emergencyContactRelationshipTooLong:
       'Relationen till nödkontakten får vara högst 50 tecken.',
     emergencyContactInvalid: 'Nödkontaktens uppgifter är inte giltiga.',
+    discordHandleTooLong: 'Ditt användarnamn får vara högst 100 tecken.',
+    discordHandleInvalid: 'Användarnamnet är inte giltigt.',
     pageNotFound: 'Sidan kan inte hittas',
     noValue: 'Inget värde',
     noData: 'Ingen data hittas',
@@ -326,6 +328,8 @@ export default {
     emergencyContactName: 'Nödkontaktens namn',
     emergencyContactPhone: 'Nödkontaktens telefonnummer',
     emergencyContactRelationship: 'Relation till medlemmen',
+    discordHandle: 'Användarnamn på {platform}',
+    discordHandleNoPlatform: 'Användarnamn för chatt',
   },
   digitalId: {
     title: 'Digitalt ID',

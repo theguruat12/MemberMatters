@@ -19,6 +19,11 @@ from profile.emergency_contact import (
     EmergencyContactError,
     clean_emergency_contact,
 )
+from profile.instant_messaging import (
+    InstantMessagingHandleError,
+    clean_discord_handle,
+    instant_messaging_platform,
+)
 from profile.rfid import rfid_format_rules
 
 from rest_framework import status, permissions, generics, serializers
@@ -95,6 +100,7 @@ class GetConfig(APIView):
             "profile": {
                 "canEditBasicDetails": config.MEMBER_CAN_EDIT_BASIC_DETAILS,
                 "canEditEmail": config.MEMBER_CAN_EDIT_EMAIL,
+                "instantMessagingPlatform": instant_messaging_platform(),
             },
             "enableWebcams": config.ENABLE_WEBCAMS,
             "siteBanner": config.SITE_BANNER,
@@ -512,6 +518,7 @@ class ProfileDetail(generics.GenericAPIView):
             "emergencyContactName": p.emergency_contact_name,
             "emergencyContactPhone": p.emergency_contact_phone,
             "emergencyContactRelationship": p.emergency_contact_relationship,
+            "discordHandle": p.discord_handle,
             "lastInduction": p.last_induction,
             "lastSeen": p.last_seen,
             "firstJoined": p.created,
@@ -612,6 +619,19 @@ class ProfileDetail(generics.GenericAPIView):
                     {"message": e.message}, status=status.HTTP_400_BAD_REQUEST
                 )
 
+        # Taken when the site names a platform. A member who has a handle from
+        # before it was blanked can still correct or clear it. Not locked with
+        # the basic details: it's the member's own choice, like the screen
+        # name, not contact data an admin vouches for.
+        discord_handle = {}
+        if instant_messaging_platform() or p.discord_handle:
+            try:
+                discord_handle = clean_discord_handle(body)
+            except InstantMessagingHandleError as e:
+                return Response(
+                    {"message": e.message}, status=status.HTTP_400_BAD_REQUEST
+                )
+
         try:
             with transaction.atomic():
                 p.screen_name = screen_name
@@ -621,6 +641,10 @@ class ProfileDetail(generics.GenericAPIView):
                 for column, value in emergency_contact.items():
                     setattr(p, column, value)
                 profile_fields += list(emergency_contact)
+
+                for column, value in discord_handle.items():
+                    setattr(p, column, value)
+                profile_fields += list(discord_handle)
 
                 if can_edit_basic:
                     p.first_name = body.get("firstName")
