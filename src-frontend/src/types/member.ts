@@ -31,6 +31,7 @@ export const MemberProfileSchema = z.object({
   emergencyContactName: z.string().nullable(),
   emergencyContactPhone: z.string().nullable(),
   emergencyContactRelationship: z.string().nullable(),
+  discordHandle: z.string().nullable(),
   rfid: z.string(),
   memberBucks: z.object({
     balance: z.number(),

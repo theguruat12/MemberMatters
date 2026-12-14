@@ -87,6 +87,16 @@
         :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
       />
 
+      <!-- Optional, and not locked with the basic details: it's the member's
+           own choice, like the screen name. -->
+      <q-input
+        v-if="showDiscordHandle"
+        v-model="form.discordHandle"
+        outlined
+        :maxlength="100"
+        :label="$t(discordHandleLabel.key, discordHandleLabel.params ?? {})"
+      />
+
       <template v-if="showEmergencyContact">
         <div class="text-subtitle1 q-mt-sm q-mb-sm">
           {{ $t('form.emergencyContact') }}
@@ -177,6 +187,10 @@ import { mapGetters, mapActions } from 'vuex';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import formMixin from '../mixins/formMixin';
 import { showEmergencyContact } from '../utils/emergencyContact';
+import {
+  discordHandleLabel,
+  showDiscordHandle,
+} from '../utils/instantMessaging';
 
 export default {
   name: 'ProfileForm',
@@ -193,6 +207,7 @@ export default {
         emergencyContactName: '',
         emergencyContactPhone: '',
         emergencyContactRelationship: '',
+        discordHandle: '',
       },
       initialFormSnapshot: '',
       saving: false,
@@ -228,6 +243,20 @@ export default {
         this.profile ?? {}
       );
     },
+    instantMessagingPlatform() {
+      return this.features?.profile?.instantMessagingPlatform;
+    },
+    // Also shown when the site no longer names a platform but the member
+    // still has a handle, so they can correct or remove it.
+    showDiscordHandle() {
+      return showDiscordHandle(
+        this.instantMessagingPlatform,
+        this.profile?.discordHandle
+      );
+    },
+    discordHandleLabel() {
+      return discordHandleLabel(this.instantMessagingPlatform);
+    },
     // Collected means required, but it's locked with the basic details and
     // can't be demanded of a member who can't edit it.
     requireEmergencyContact() {
@@ -249,6 +278,7 @@ export default {
         this.profile.emergencyContactPhone ?? '';
       this.form.emergencyContactRelationship =
         this.profile.emergencyContactRelationship ?? '';
+      this.form.discordHandle = this.profile.discordHandle ?? '';
       this.initialFormSnapshot = JSON.stringify(this.form);
     },
     onSubmit() {

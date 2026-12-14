@@ -108,6 +108,8 @@ export default {
     emergencyContactRelationshipTooLong:
       'The relationship to the emergency contact must be 50 characters or fewer.',
     emergencyContactInvalid: 'The emergency contact details are not valid.',
+    discordHandleTooLong: 'Your handle must be 100 characters or fewer.',
+    discordHandleInvalid: 'That handle is not valid.',
     pageNotFound: 'Page not found',
     noValue: 'No Value',
     noData: 'No records found',
@@ -338,6 +340,8 @@ export default {
     emergencyContactName: 'Emergency Contact Name',
     emergencyContactPhone: 'Emergency Contact Phone',
     emergencyContactRelationship: 'Relationship to Member',
+    discordHandle: '{platform} Handle',
+    discordHandleNoPlatform: 'Instant Messaging Handle',
   },
   digitalId: {
     title: 'Digital ID',
